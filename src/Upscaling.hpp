@@ -214,6 +214,10 @@ namespace F4R_Upscaling
 			LogicalRenderTarget::kHdrImagespaceAux,
 		};
 		static constexpr std::array<std::uint32_t, 1> kProxyMainTempOut = { LogicalRenderTarget::kMainTemp };
+		static constexpr std::array<std::uint32_t, 2> kProxyCompositeCopyOut = {
+			LogicalRenderTarget::kMainTemp,
+			LogicalRenderTarget::kMain,
+		};
 		static constexpr std::array<std::uint32_t, 12> kProxyCompositeCopyIn = {
 			LogicalRenderTarget::kGbufferNormal,
 			LogicalRenderTarget::kAmbientOcclusion,
@@ -241,9 +245,10 @@ namespace F4R_Upscaling
 		std::array<RE::BSGraphics::RenderTarget, kProxyTargetCount> savedScaledTargets{};
 		std::array<RE::BSGraphics::RenderTarget, kProxyTargetCount> proxyScaledTargets{};
 		std::array<RE::BSGraphics::RenderTargetProperties, kProxyTargetMetaCount> savedRenderTargetMeta{};
-		ID3D11RenderTargetView* savedPassRTV = nullptr;
+		ID3D11RenderTargetView* savedPassRTVs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
 		ID3D11DepthStencilView* savedPassDSV = nullptr;
 		bool scaledTargetsOverridden = false;
+		bool pendingReleaseScaledTargets = false;
 		bool scaledTargetsValid = false;
 		float scaledTargetWidthRatio = 0.0f;
 		float scaledTargetHeightRatio = 0.0f;
@@ -256,6 +261,8 @@ namespace F4R_Upscaling
 		std::unique_ptr<Texture2D> depthOverrideTexture;
 		ID3D11ComputeShader* depthOverrideShader = nullptr;
 		ID3D11ShaderResourceView* depthOverrideBackup = nullptr;
+		ID3D11ComputeShader* linearDepthShader = nullptr;
+		ID3D11Buffer* linearDepthCB = nullptr;
 
 		RE::NiPointer<RE::BSTriShape> unitScreenTriangle;
 		bool sslrPassOpen = false;
@@ -302,8 +309,6 @@ namespace F4R_Upscaling
 		bool fxaaOriginalActive = false;
 		bool taaFlagSaved = false;
 		bool taaFlagOriginal = false;
-		bool sssStateSaved = false;
-		bool sssOriginalEnabled = false;
 		bool resourcesCreated = false;
 		std::uint32_t cachedWidth = 0;
 		std::uint32_t cachedHeight = 0;

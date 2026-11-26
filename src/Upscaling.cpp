@@ -10,6 +10,7 @@
 
 #include "Shaders/DepthCopy.hpp"
 #include "Shaders/DepthUpscale.hpp"
+#include "Shaders/LinearizeDepth.hpp"
 #include "Shaders/MVFix.hpp"
 #include "Shaders/RCAS.hpp"
 
@@ -284,10 +285,14 @@ namespace F4R_Upscaling
 		SafeRelease(rcasCB);
 		SafeRelease(depthCopyShader);
 		SafeRelease(depthOverrideShader);
+		SafeRelease(linearDepthShader);
+		SafeRelease(linearDepthCB);
 		SafeRelease(flareDepthShader);
 		SafeRelease(flareDepthCB);
 		SafeRelease(flareDepthBackup);
-		SafeRelease(savedPassRTV);
+		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+			SafeRelease(savedPassRTVs[i]);
+		}
 		SafeRelease(savedPassDSV);
 		SafeRelease(depthOverrideBackup);
 		ReleaseProxyTargets();
@@ -579,8 +584,7 @@ const float mipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBia
 			return false;
 		}
 
-		static const RE::BSFixedString lockpickingMenu("LockpickingMenu");
-		return ui->IsMenuOpen(lockpickingMenu).value_or(false);
+		return ui->IsMenuOpen<RE::LockpickingMenu>().value_or(false);
 	}
 
 	void Upscaling::Update()
@@ -742,6 +746,11 @@ method = settings.method;
 			resetHistory = true;
 			prevScale = desiredScale;
 			ResetProxyPassProfiles();
+		}
+
+		if (pendingReleaseScaledTargets) {
+			ReleaseScaledTargets();
+			pendingReleaseScaledTargets = false;
 		}
 
 		UpdateScaledTargets(GetDynWidthRatio(rtMgr), GetDynHeightRatio(rtMgr));
@@ -1016,24 +1025,6 @@ method = settings.method;
 			}
 			*taaFlag = true;
 		}
-
-		if (IsOG()) {
-			auto* sssState = REL::Relocation<RE::BSShaderManager::State*>{ REL::Id<>{ 1327069 } }.get();
-			if (sssState) {
-				const bool shouldClear = upsclEnabled && settings.qualityMode != QualityMode::Native;
-				if (shouldClear) {
-					if (!sssStateSaved) {
-						sssOriginalEnabled = sssState->screenSpaceSubsurfaceScatteringEnabled;
-						sssStateSaved = true;
-					}
-					sssState->screenSpaceSubsurfaceScatteringEnabled = false;
-				}
-				else if (sssStateSaved && settings.qualityMode == QualityMode::Native) {
-					sssState->screenSpaceSubsurfaceScatteringEnabled = sssOriginalEnabled;
-					sssStateSaved = false;
-				}
-			}
-		}
 	}
 
 	void Upscaling::RestoreAASettings()
@@ -1048,14 +1039,6 @@ method = settings.method;
 			auto enableTAAReloc = IsAE() || IsNG() ? REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0x294512 } } : REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0x70681 } };
 			*reinterpret_cast<bool*>(enableTAAReloc.GetAddress()) = taaFlagOriginal;
 			taaFlagSaved = false;
-		}
-
-		if (IsOG() && sssStateSaved) {
-			auto* sssState = REL::Relocation<RE::BSShaderManager::State*>{ REL::Id<>{ 1327069 } }.get();
-			if (sssState) {
-				sssState->screenSpaceSubsurfaceScatteringEnabled = sssOriginalEnabled;
-			}
-			sssStateSaved = false;
 		}
 	}
 
@@ -1461,14 +1444,27 @@ method = settings.method;
 			}
 			scaledTargetsOverridden = false;
 		}
-		if (auto* ctxRelease = GetImmediateContext()) {
-			if (savedPassRTV || savedPassDSV) {
-				ID3D11RenderTargetView* restoreRTV = savedPassRTV;
-				ctxRelease->OMSetRenderTargets(1, &restoreRTV, savedPassDSV);
+		bool hasSavedPassTargets = false;
+		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+			if (savedPassRTVs[i]) {
+				hasSavedPassTargets = true;
+				break;
 			}
 		}
-SafeRelease(savedPassRTV);
-SafeRelease(savedPassDSV);
+		if (!hasSavedPassTargets && savedPassDSV) {
+			hasSavedPassTargets = true;
+		}
+		if (hasSavedPassTargets) {
+			if (auto* ctxRelease = GetImmediateContext()) {
+				ctxRelease->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, savedPassDSV);
+			}
+		}
+		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+			SafeRelease(savedPassRTVs[i]);
+			savedPassRTVs[i] = nullptr;
+		}
+		SafeRelease(savedPassDSV);
+		savedPassDSV = nullptr;
 		ReleaseProxyTargets();
 		scaledTargetsValid = false;
 		scaledTargetWidthRatio = 0.0f;
@@ -1658,6 +1654,39 @@ SafeRelease(savedPassDSV);
 			return false;
 		}
 
+		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		const auto* targetIDs = GetRenderTargetIDs(rtMgr);
+		ID3D11UnorderedAccessView* linearDepthUAV = nullptr;
+		std::uint32_t linearScreenW = screenW;
+		std::uint32_t linearScreenH = screenH;
+		if (targetIDs) {
+			const std::uint32_t linearSlot = targetIDs[LogicalRenderTarget::kSAOCameraZ];
+			if (linearSlot < rendererData->renderTargets.size()) {
+				linearDepthUAV = reinterpret_cast<ID3D11UnorderedAccessView*>(
+					rendererData->renderTargets[linearSlot].uaView);
+				if (linearDepthUAV) {
+					auto* linearTexture = reinterpret_cast<ID3D11Texture2D*>(
+						rendererData->renderTargets[linearSlot].texture);
+					if (linearTexture) {
+						D3D11_TEXTURE2D_DESC linearDesc{};
+						linearTexture->GetDesc(&linearDesc);
+						if (linearDesc.Width >= 1 && linearDesc.Height >= 1) {
+							linearScreenW = linearDesc.Width;
+							linearScreenH = linearDesc.Height;
+						}
+					}
+				}
+			}
+		}
+
+		if (linearDepthUAV && !linearDepthShader) {
+			linearDepthShader = CreateComputeShaderFromBytecode(kLinearizeDepth, kLinearizeDepthSize, device);
+		}
+		if (linearDepthUAV && !linearDepthCB) {
+			linearDepthCB = CreateConstantBuffer(device, "linearDepthCB", sizeof(MotionVectorConstants));
+		}
+		const bool canLinearize = linearDepthUAV && linearDepthShader && linearDepthCB;
+
 		const bool needCopy = depthOverrideFrame != state.frameCount || depthOverrideFrame == 0;
 		if (needCopy) {
 			ID3D11RenderTargetView* prevRTV = nullptr;
@@ -1665,7 +1694,30 @@ SafeRelease(savedPassDSV);
 			ctx->OMGetRenderTargets(1, &prevRTV, &prevDSV);
 			ctx->OMSetRenderTargets(0, nullptr, nullptr);
 
+			ID3D11ShaderResourceView* nullSRVs[kProxySRVSlotCount] = {};
+			ctx->CSSetShaderResources(0, kProxySRVSlotCount, nullSRVs);
+			ID3D11UnorderedAccessView* nullUAVs[8] = {};
+			ctx->CSSetUnorderedAccessViews(0, 8, nullUAVs, nullptr);
+
 			ID3D11ShaderResourceView* srvs[1] = { depthSRV };
+			if (canLinearize) {
+				float cameraNear = 0.0f;
+				float cameraFar = 1.0f;
+				GetCameraNearFar(cameraNear, cameraFar);
+				MotionVectorConstants constants{};
+				constants.screenWidth = linearScreenW;
+				constants.screenHeight = linearScreenH;
+				constants.renderWidth = renderW;
+				constants.renderHeight = renderH;
+				constants.cameraFar = cameraFar;
+				constants.cameraNear = cameraNear;
+				constants.cameraFarMinusNear = cameraFar - cameraNear;
+				constants.cameraFarTimesNear = cameraFar * cameraNear;
+				ctx->UpdateSubresource(linearDepthCB, 0, nullptr, &constants, 0, 0);
+				RunComputePass(ctx, linearDepthShader, linearDepthCB, srvs, 1, linearDepthUAV,
+					(linearScreenW + 7) / 8, (linearScreenH + 7) / 8);
+			}
+
 			RunComputePass(ctx, depthOverrideShader, nullptr, srvs, 1, depthOverrideTexture->uav,
 				(renderW + 7) / 8, (renderH + 7) / 8);
 
@@ -1732,7 +1784,7 @@ SafeRelease(savedPassDSV);
 			}
 			if (rendererData->renderTargets[slot].texture !=
 				reinterpret_cast<REX::W32::ID3D11Texture2D*>(savedScaledTargets[i].texture)) {
-				ReleaseScaledTargets();
+				pendingReleaseScaledTargets = true;
 				return false;
 			}
 		}
@@ -1750,7 +1802,7 @@ SafeRelease(savedPassDSV);
 		}
 		profile.staticMask = staticMask;
 
-		const bool narrowed = profile.narrowable && profile.learned && !profile.fallback;
+		const bool narrowed = false;
 		std::uint32_t copyMask = staticMask;
 		if (narrowed) {
 			copyMask = profile.copyInMask & staticMask;
@@ -1786,7 +1838,7 @@ SafeRelease(savedPassDSV);
 			savedRenderTargetMeta[i] = a_rtMgr.renderTargetDataArray[i];
 		}
 
-		ctx->OMGetRenderTargets(1, &savedPassRTV, &savedPassDSV);
+		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, &savedPassDSV);
 
 		ID3D11ShaderResourceView* boundSRVs[kProxySRVSlotCount] = {};
 		ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundSRVs);
@@ -1891,8 +1943,9 @@ SafeRelease(savedPassDSV);
 		if (!countSlot) {
 			return false;
 		}
-		return *reinterpret_cast<const int*>(
+		const bool result = *reinterpret_cast<const int*>(
 			reinterpret_cast<std::uint8_t*>(countSlot) + kDeferredScatterPendingOffset) > 0;
+		return result;
 	}
 
 	std::uint32_t Upscaling::ObserveBoundProxySRVs(bool a_rebind)
@@ -2002,12 +2055,16 @@ SafeRelease(savedPassDSV);
 		GetSetUseDynViewportAsDefault()(&a_rtMgr, savedUseDynViewportAsDefault);
 		GetSetCurrentViewportDefault()(&a_rtMgr);
 
-		if (ctx && (savedPassRTV || savedPassDSV)) {
-			ID3D11RenderTargetView* restoreRTV = savedPassRTV;
-			ctx->OMSetRenderTargets(1, &restoreRTV, savedPassDSV);
+		if (ctx) {
+			ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, savedPassDSV);
 		}
-SafeRelease(savedPassRTV);
-SafeRelease(savedPassDSV);
+		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+			SafeRelease(savedPassRTVs[i]);
+			savedPassRTVs[i] = nullptr;
+		}
+		SafeRelease(savedPassDSV);
+		savedPassDSV = nullptr;
+
 		scaledTargetsOverridden = false;
 		activeProxyPass = ProxyPass::Count;
 		activeCopyInMask = 0;
@@ -2263,6 +2320,9 @@ SafeRelease(savedPassDSV);
 			SafeRelease(mvFixShader);
 			SafeRelease(rcasShader);
 			SafeRelease(depthCopyShader);
+			SafeRelease(depthOverrideShader);
+			SafeRelease(linearDepthShader);
+			SafeRelease(linearDepthCB);
 			SafeRelease(flareDepthCB);
 			SafeRelease(flareDepthShader);
 			PopFlareDepth();

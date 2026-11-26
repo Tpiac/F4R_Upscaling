@@ -282,7 +282,7 @@ namespace
 			Upscaling::kProxyCompositeCopyIn, false);
 		g_originalDeferredCompositeRenderPass(a_this, a_p2, a_p3);
 		if (entered) {
-			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeA, Upscaling::kProxyMainTempOut);
+			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeA, Upscaling::kProxyCompositeCopyOut);
 		}
 	}
 
@@ -293,7 +293,7 @@ namespace
 		if (up.compositePassOpen) {
 			up.ReapplyFullExtentOverride();
 			g_originalDeferredCompositeFogPass(a_this, a_p2, a_p3);
-			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeA, Upscaling::kProxyMainTempOut);
+			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeA, Upscaling::kProxyCompositeCopyOut);
 			up.compositePassOpen = false;
 			return;
 		}
@@ -302,7 +302,7 @@ namespace
 			Upscaling::kProxyCompositeCopyIn, false);
 		g_originalDeferredCompositeFogPass(a_this, a_p2, a_p3);
 		if (entered) {
-			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeB, Upscaling::kProxyMainTempOut);
+			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeB, Upscaling::kProxyCompositeCopyOut);
 		}
 	}
 
@@ -310,7 +310,7 @@ namespace
 	{
 		auto& up = Upscaling::GetSingleton();
 		if (up.compositePassOpen) {
-			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeA, Upscaling::kProxyMainTempOut);
+			up.ExitFullExtentPass(Upscaling::ProxyPass::CompositeA, Upscaling::kProxyCompositeCopyOut);
 			up.compositePassOpen = false;
 		}
 		g_originalDeferredCompositeEnd(a_desc);
@@ -345,13 +345,9 @@ namespace
 		const auto& state = State::GetSingleton();
 
 		if (up.scaledTargetsOverridden) {
-			REX::LogWarning("Leak frame={} full-extent pass still open: force-closing",
-				state.frameCount);
 			up.AbortFullExtentPass();
 		}
 		if (up.hbaoActive) {
-			REX::LogWarning("Leak frame={} HBAO pass still open: force-closing",
-				state.frameCount);
 			up.ExitHBAO();
 		}
 

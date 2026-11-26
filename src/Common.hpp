@@ -149,6 +149,7 @@ namespace F4R_Upscaling
 			kSpecularBufferB = 36,
 			kAmbientOcclusion = 37,
 			kAmbientOcclusionHalf = 39,
+			kSAOCameraZ = 40,
 			kMainVerticalBlur = 68,
 			kLuminanceDownscale = 70
 		};
