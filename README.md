@@ -40,39 +40,34 @@ This is the combined development repo and builds `F4R_Upscaling.dll`, `DLSS.dll`
 
 ## Building
 
-Dependencies:
-
-- A C++ 23 compiler (MSVC 2026)
-- [vcpkg](https://github.com/microsoft/vcpkg)
-- [CommonLibF4](https://github.com/LucaDotGit/CommonLibF4)
-
 Build (combined plugin):
 
 ```powershell
-$env:VCPKG_ROOT = "C:\path\to\vcpkg"
-cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
-cmake --build build --config Release
+$env:VCPKG_ROOT = "C:\Program Files\Microsoft Visual Studio\18\Community\VC\vcpkg"
+$env:COMMONLIB_FEATURE_UNITY_BUILD = "TRUE"
+xmake f -y --f4r_variant=F4R_Upscaling
+xmake build -y
 ```
 
 DLSS standalone:
 
 ```powershell
-cmake -B build_dlss -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DCOMMONLIB_PLUGIN_NAME=DLSS 
-cmake --build build_dlss --config Release
+xmake f -y --f4r_variant=DLSS
+xmake build -y
 ```
 
 FSR3 standalone:
 
 ```powershell
-cmake -B build_fsr3 -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DCOMMONLIB_PLUGIN_NAME=FSR3
-cmake --build build_fsr3 --config Release
+xmake f -y --f4r_variant=FSR3
+xmake build -y
 ```
 
 XeSS standalone:
 
 ```powershell
-cmake -B build_xess -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DCOMMONLIB_PLUGIN_NAME=XeSS
-cmake --build build_xess --config Release
+xmake f -y --f4r_variant=XeSS
+xmake build -y
 ```
 
 ---

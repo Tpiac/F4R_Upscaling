@@ -73,8 +73,8 @@ namespace F4R_Upscaling
 	{
 		{
 			if (IsOG()) {
-				auto addr = GetOGAddr(0x2855E60 + 0x8DC);
-				auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeRenderPass));
+				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x8DC);
+				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeRenderPass));
 				g_originalDeferredCompositeRenderPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
 				LogHookResult("Hook_DeferredCompositeRenderPass", result);
 			}
@@ -85,8 +85,8 @@ namespace F4R_Upscaling
 	{
 		{
 			if (IsOG()) {
-				auto addr = GetOGAddr(0x2855E60 + 0x989);
-				auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeFogPass));
+				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x989);
+				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeFogPass));
 				g_originalDeferredCompositeFogPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
 				LogHookResult("Hook_DeferredCompositeFogPass", result);
 			}
@@ -97,10 +97,10 @@ namespace F4R_Upscaling
 	{
 		{
 			if (IsOG()) {
-				auto addr = GetOGAddr(0x2855E60 + 0xA1E);
+				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0xA1E);
 				bool hooked = false;
 				if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
-					auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeEnd));
+					auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeEnd));
 					g_originalDeferredCompositeEnd = reinterpret_cast<DeferredCompositeEndFunc*>(result);
 					hooked = result != 0;
 				}

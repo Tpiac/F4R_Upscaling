@@ -27,9 +27,9 @@ namespace F4R_Upscaling
 	{
 		{
 			bool hbaoHooked = false;
-			auto addr = ResolveAddr(0x2857480 + 0x1BA, 0x235FF1, 0x397);
+			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x1BA, REL::Id<>{ 0x235FF1 }, 0x397);
 			if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
-				auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_HBAO_Render));
+				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_HBAO_Render));
 				g_originalHBAO_Render = reinterpret_cast<HBAO_RenderFunc*>(result);
 				hbaoHooked = (result != 0);
 			}

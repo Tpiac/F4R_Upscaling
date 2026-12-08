@@ -125,7 +125,7 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 
 		if (flareDepthBackup) {
 			PopFlareDepth();
@@ -191,7 +191,7 @@ namespace F4R_Upscaling
 		if (!flareDepthTexture || !flareDepthTexture->srv) {
 			return;
 		}
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		if (flareWidth != state.screenWidth || flareHeight != state.screenHeight) {
 			return;
 		}

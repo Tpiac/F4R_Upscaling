@@ -40,6 +40,10 @@ settings.qualityScale = std::clamp(config.GetFloat("Settings", "fQualityScale", 
 
 		settings.anisotropicMipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBias", settings.anisotropicMipBias), -2.0f, 0.0f);
 
+settings.bPipboyMenu = config.GetBool("Settings", "bPipboyMenu", settings.bPipboyMenu);
+settings.bExamineMenu = config.GetBool("Settings", "bExamineMenu", settings.bExamineMenu);
+settings.bPauseMenu = config.GetBool("Settings", "bPauseMenu", settings.bPauseMenu);
+
 if constexpr (kHasDLSS) {
 		settings.enableReflex = config.GetBool("Settings", "bEnableReflex", settings.enableReflex);
 		settings.reflexBoost = config.GetBool("Settings", "bReflexBoost", settings.reflexBoost);
@@ -56,25 +60,29 @@ if constexpr (kHasDLSS) {
 		std::string_view qname = detail::QualityName(settings.qualityMode);
 
 		if (settings.method == Method::Off) {
-			REX::LogInformation("Settings loaded: method=Off");
+			F4R_Upscaling::g_logger->LogInformation("Settings loaded: method=Off PipboyMenu={} ExamineMenu={} PauseMenu={}",
+				settings.bPipboyMenu, settings.bExamineMenu, settings.bPauseMenu);
 		}
 		else {
 			if constexpr (kHasDLSS) {
 				if (settings.method == Method::DLSS) {
-					REX::LogInformation("Settings loaded: method={} mode={} dlssPreset={} sharpness={} reflex={} mipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} dlssPreset={} sharpness={} reflex={} mipBias={} PipboyMenu={} ExamineMenu={} PauseMenu={}",
 						methodName, qname,
 						detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)),
 						settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
-						settings.anisotropicMipBias);
+						settings.anisotropicMipBias,
+						settings.bPipboyMenu, settings.bExamineMenu, settings.bPauseMenu);
 				} else {
-					REX::LogInformation("Settings loaded: method={} mode={} sharpness={} reflex={} mipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} reflex={} mipBias={} PipboyMenu={} ExamineMenu={} PauseMenu={}",
 						methodName, qname, settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
-						settings.anisotropicMipBias);
+						settings.anisotropicMipBias,
+						settings.bPipboyMenu, settings.bExamineMenu, settings.bPauseMenu);
 				}
 			}
 			else {
-				REX::LogInformation("Settings loaded: method={} mode={} sharpness={} mipBias={}",
-					methodName, qname, settings.sharpness, settings.anisotropicMipBias);
+				F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} mipBias={} PipboyMenu={} ExamineMenu={} PauseMenu={}",
+					methodName, qname, settings.sharpness, settings.anisotropicMipBias,
+					settings.bPipboyMenu, settings.bExamineMenu, settings.bPauseMenu);
 			}
 		}
 
@@ -127,7 +135,7 @@ if constexpr (kBackendCount > 1) {
 				auto& streamline = Streamline::GetSingleton();
 				if (requested == Method::DLSS && streamline.initialized && !streamline.featureDLSS) {
 					settings.method = lastWorkingMethod;
-					REX::LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
+					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
 					dlssUnsupportedLogged = true;
 					resetHistory = true;
 				}
@@ -136,15 +144,15 @@ if constexpr (kBackendCount > 1) {
 				{
 					settings.method = requested;
 					if (requested == Method::Off) {
-						REX::LogInformation("Settings updated: method=Off");
+						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Off");
 					}
 					else if (requested == Method::DLSS) {
 						switchedToDLSS = true;
-						REX::LogInformation("Settings updated: method=DLSS dlssPreset={}",
+						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=DLSS dlssPreset={}",
 							detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)));
 					}
 					else {
-						REX::LogInformation("Settings updated: method={}", detail::MethodName(requested));
+						F4R_Upscaling::g_logger->LogInformation("Settings updated: method={}", detail::MethodName(requested));
 					}
 					resetHistory = true;
 				}
@@ -157,6 +165,9 @@ if constexpr (kBackendCount > 1) {
 		bool reflexChanged = false;
 		bool mipBiasChanged = false;
 		bool scalesChanged = false;
+		bool pipboyMenuChanged = false;
+		bool examineMenuChanged = false;
+		bool pauseMenuChanged = false;
 		std::string reflexDesc;
 		std::string scalesDesc;
 
@@ -227,7 +238,7 @@ const bool reflexEnabled = config.GetBool("Settings", "bEnableReflex", settings.
 			if (previousDlssPreset != settings.dlssPreset &&
 				settings.method == Method::DLSS &&
 				!switchedToDLSS) {
-				REX::LogInformation("Settings updated: dlssPreset={}",
+				F4R_Upscaling::g_logger->LogInformation("Settings updated: dlssPreset={}",
 					detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)));
 			}
 		}
@@ -238,6 +249,16 @@ const float mipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBia
 			mipBiasChanged = true;
 			samplerCacheValid = false;
 		}
+
+		const bool pipboyMenu = config.GetBool("Settings", "bPipboyMenu", settings.bPipboyMenu);
+		const bool examineMenu = config.GetBool("Settings", "bExamineMenu", settings.bExamineMenu);
+		const bool pauseMenu = config.GetBool("Settings", "bPauseMenu", settings.bPauseMenu);
+		pipboyMenuChanged = (pipboyMenu != settings.bPipboyMenu);
+		examineMenuChanged = (examineMenu != settings.bExamineMenu);
+		pauseMenuChanged = (pauseMenu != settings.bPauseMenu);
+		settings.bPipboyMenu = pipboyMenu;
+		settings.bExamineMenu = examineMenu;
+		settings.bPauseMenu = pauseMenu;
 
 		if (qualityChanged || sharpnessChanged || reflexChanged || mipBiasChanged || scalesChanged) {
 			std::string line = "Settings updated:";
@@ -268,7 +289,15 @@ const float mipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBia
 				line += " mipBias=";
 				line += value;
 			}
-			REX::LogInformation("{}", line);
+			F4R_Upscaling::g_logger->LogInformation("{}", line);
+		}
+
+		if (pipboyMenuChanged || examineMenuChanged || pauseMenuChanged) {
+			std::string line = "Settings updated:";
+			if (pipboyMenuChanged)  line += settings.bPipboyMenu  ? " PipboyMenu=true"  : " PipboyMenu=false";
+			if (examineMenuChanged) line += settings.bExamineMenu ? " ExamineMenu=true" : " ExamineMenu=false";
+			if (pauseMenuChanged)   line += settings.bPauseMenu   ? " PauseMenu=true"   : " PauseMenu=false";
+			F4R_Upscaling::g_logger->LogInformation("{}", line);
 		}
 	}
 
@@ -319,10 +348,10 @@ const float mipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBia
 
 	void Upscaling::ReturnToVanilla()
 	{
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		SetGlobalDynamicRatio(rtMgr, 1.0f, 1.0f);
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		state.offsetX = 0.0f;
 		state.offsetY = 0.0f;
 

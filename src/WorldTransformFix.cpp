@@ -1,11 +1,13 @@
 #include "WorldTransformFix.hpp"
 #include "PCH.hpp"
+#include "HooksRuntime.hpp"
 
 #include <algorithm>
 #include <atomic>
+#include <optional>
 #include <vector>
 
-#include <Detours.h>
+#include "REL/Hooks/Vft.hpp"
 
 namespace F4R_Upscaling
 {
@@ -13,7 +15,7 @@ namespace F4R_Upscaling
 	{
 		namespace
 		{
-			using ShaderFlag = RE::BSShaderProperty::EShaderPropertyFlags;
+			using ShaderFlag = RE::BSShaderProperty::ShaderPropertyFlags;
 
 			constexpr std::uint32_t kGetRenderPassesIndex = 0x2B;
 
@@ -64,6 +66,7 @@ namespace F4R_Upscaling
 				std::uint32_t a_renderMode,
 				RE::BSShaderAccumulator* a_accumulator);
 			GetRenderPassesFunc g_originalGetRenderPasses = nullptr;
+			std::optional<REL::Hooks::Vft<GetRenderPassesFunc>> g_vftGetRenderPasses;
 
 			RE::BSShaderProperty::RenderPassArray* Hook_GetRenderPasses(
 				RE::BSShaderProperty* a_property,
@@ -73,7 +76,7 @@ namespace F4R_Upscaling
 			{
 				const bool frozenScene = g_frozenSceneSnap.load(std::memory_order_relaxed);
 
-				if (a_property && a_geometry && (frozenScene || a_property->flags.any(ShaderFlag::kLODObjects, ShaderFlag::kLODLandscape, ShaderFlag::kLODLandBlend, ShaderFlag::kMultiTextureLandscape))) {
+				if (a_property && a_geometry && (frozenScene || a_property->flags.any(ShaderFlag::LODObjects, ShaderFlag::LODLandscape, ShaderFlag::LODLandBlend, ShaderFlag::MultiTextureLandscape))) {
 					a_geometry->previousWorld = a_geometry->world;
 				}
 
@@ -86,7 +89,7 @@ namespace F4R_Upscaling
 					return;
 				}
 
-				if (auto* node = a_object->AsNode()) {
+				if (auto* node = a_object->IsNode()) {
 					for (auto& child : node->children) {
 						SweepObject(child.get());
 					}
@@ -101,7 +104,7 @@ namespace F4R_Upscaling
 					return;
 				}
 
-				if (auto* node = a_object->AsNode()) {
+				if (auto* node = a_object->IsNode()) {
 					for (auto& child : node->children) {
 						CaptureWorldTransforms(child.get(), a_snapshot);
 					}
@@ -116,7 +119,7 @@ namespace F4R_Upscaling
 					return;
 				}
 
-				if (auto* node = a_object->AsNode()) {
+				if (auto* node = a_object->IsNode()) {
 					for (auto& child : node->children) {
 						ApplyPreviousWorldTransforms(child.get(), a_snapshot);
 					}
@@ -177,29 +180,30 @@ namespace F4R_Upscaling
 
 		void InstallHooks()
 		{
-			const auto vtableAddress = REL::Relocation{ RE::VTABLE::BSLightingShaderProperty[0] }.GetAddress();
-
-			const auto result = Detours::X64::DetourVTable(
-				vtableAddress,
-				reinterpret_cast<std::uintptr_t>(&Hook_GetRenderPasses),
-				kGetRenderPassesIndex);
-			g_originalGetRenderPasses = reinterpret_cast<GetRenderPassesFunc>(result);
-
-			if (!result) {
-				REX::LogWarning("WorldTransformFix: GetRenderPasses hook FAILED");
+			if (!g_vftGetRenderPasses) {
+				g_vftGetRenderPasses.emplace(
+					"BSLightingShaderProperty",
+					RE::VTABLE::BSLightingShaderProperty[0],
+					kGetRenderPassesIndex,
+					&Hook_GetRenderPasses,
+					F4R_Upscaling::g_logger);
+				g_vftGetRenderPasses->Setup(**F4SE::GetTrampoline());
+				g_vftGetRenderPasses->Enable();
+				g_originalGetRenderPasses = g_vftGetRenderPasses->get();
+				if (!g_vftGetRenderPasses->GetIsEnabled()) {
+					F4R_Upscaling::g_logger->LogWarning("WorldTransformFix: GetRenderPasses hook FAILED");
+				}
 			}
 
-			const std::uintptr_t playerUpdateAddress = IsOG()
-				? REL::Relocation{ REL::Id<>{ kPlayerUpdateID_OG } }.GetAddress()
-				: REL::Relocation{ REL::Id<>{ kPlayerUpdateID_NG } }.GetAddress();
-
-			const auto playerUpdateResult = Detours::X64::DetourFunction(
-				playerUpdateAddress,
-				reinterpret_cast<std::uintptr_t>(&Hook_PlayerUpdate));
-			g_originalPlayerUpdate = reinterpret_cast<PlayerUpdateFunc>(playerUpdateResult);
-
-			if (!playerUpdateResult) {
-				REX::LogWarning("WorldTransformFix: player update hook FAILED");
+			if (!g_originalPlayerUpdate) {
+				const auto addr = IsOG()
+					? REL::Relocation{ REL::Id<>{ kPlayerUpdateID_OG } }.GetAddress()
+					: REL::Relocation{ REL::Id<>{ kPlayerUpdateID_NG } }.GetAddress();
+				g_originalPlayerUpdate = reinterpret_cast<PlayerUpdateFunc>(addr);
+				InstallDetour(
+					reinterpret_cast<void**>(&g_originalPlayerUpdate),
+					reinterpret_cast<void*>(&Hook_PlayerUpdate),
+					"PlayerUpdate");
 			}
 		}
 

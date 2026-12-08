@@ -14,7 +14,7 @@ namespace F4R_Upscaling
 		ReleasePooledSSLRTexture();
 		if (scaledTargetsOverridden) {
 			auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-			auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+			auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 			const auto* targetIDs = GetRenderTargetIDs(rtMgr);
 			if (rendererData && targetIDs) {
 				for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
@@ -98,8 +98,8 @@ namespace F4R_Upscaling
 		}
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		auto* device = GetRenderer();
 		auto* ctx = GetImmediateContext();
 		const auto* targetIDs = GetRenderTargetIDs(rtMgr);

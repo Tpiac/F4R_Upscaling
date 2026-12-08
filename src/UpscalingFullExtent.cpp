@@ -16,7 +16,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		const std::uint32_t screenW = state.screenWidth;
 		const std::uint32_t screenH = state.screenHeight;
 		if (screenW < 1 || screenH < 1) {
@@ -57,7 +57,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		const auto* targetIDs = GetRenderTargetIDs(rtMgr);
 		ID3D11UnorderedAccessView* linearDepthUAV = nullptr;
 		std::uint32_t linearScreenW = screenW;
@@ -169,7 +169,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		auto& a_rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& a_rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		const auto* targetIDs = GetRenderTargetIDs(a_rtMgr);
@@ -280,7 +280,7 @@ namespace F4R_Upscaling
 
 	void Upscaling::ApplyFullExtentOverride()
 	{
-		auto& a_rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& a_rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		const auto* targetIDs = GetRenderTargetIDs(a_rtMgr);
 		if (!rendererData || !targetIDs) {
@@ -331,7 +331,7 @@ namespace F4R_Upscaling
 		constexpr std::uintptr_t kDeferredScatterArrayStride = 0xA * sizeof(void*);
 		constexpr std::uintptr_t kDeferredScatterPendingOffset = 0x1C;
 
-		const auto baseAddress = REL::Module::GetSingleton()->GetBaseAddress();
+		const auto baseAddress = REL::Module::GetSingleton().GetBaseAddress();
 		if (baseAddress == 0) {
 			return false;
 		}
@@ -386,7 +386,7 @@ namespace F4R_Upscaling
 		if (!scaledTargetsOverridden) {
 			return;
 		}
-		auto& a_rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& a_rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		const auto* targetIDs = GetRenderTargetIDs(a_rtMgr);
 

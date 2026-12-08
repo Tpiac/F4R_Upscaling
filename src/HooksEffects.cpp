@@ -1,7 +1,10 @@
 #include "PCH.hpp"
 #include "Upscaling.hpp"
 #include "HooksRuntime.hpp"
-#include <Detours.h>
+
+#include <optional>
+
+#include "REL/Hooks/Vft.hpp"
 
 namespace
 {
@@ -11,6 +14,7 @@ namespace
 	using TAA_OffWhileUpscFunc = bool(ImageSpaceEffectTemporalAA*);
 
 	TAA_OffWhileUpscFunc* g_originalTAA_OffWhileUpsc = nullptr;
+	std::optional<REL::Hooks::Vft<TAA_OffWhileUpscFunc>> g_vftTAA_OffWhileUpsc;
 
 	bool Hook_TAA_OffWhileUpsc(ImageSpaceEffectTemporalAA* a_this)
 	{
@@ -100,7 +104,7 @@ namespace
 	void Hook_Effects_PreserveJitter(void* a_this, std::uint32_t a_p2, std::uint32_t a_p3, std::uint32_t a_p4, std::uint32_t a_p5)
 	{
 		auto& up = Upscaling::GetSingleton();
-		auto& state = State::GetSingleton();
+		auto& state = *State::GetSingleton();
 		float savedX = state.offsetX;
 		float savedY = state.offsetY;
 
@@ -152,16 +156,20 @@ namespace F4R_Upscaling
 	void InstallTAAOffWhileUpscHook()
 	{
 		{
-			std::uintptr_t vtableAddr;
-			if (IsAE() || IsNG()) {
-				vtableAddr = REL::Relocation{ REL::Id<>{ 0x1473CC } }.GetAddress();
+			if (!g_vftTAA_OffWhileUpsc) {
+				g_vftTAA_OffWhileUpsc.emplace(
+					"ImageSpaceEffectTemporalAA",
+					RE::VTABLE::ImageSpaceEffectTemporalAA[0],
+					8,
+					&Hook_TAA_OffWhileUpsc,
+					F4R_Upscaling::g_logger);
+				g_vftTAA_OffWhileUpsc->Setup(**F4SE::GetTrampoline());
+				g_vftTAA_OffWhileUpsc->Enable();
+				g_originalTAA_OffWhileUpsc = g_vftTAA_OffWhileUpsc->get();
+				if (!g_vftTAA_OffWhileUpsc->GetIsEnabled()) {
+					LogHookResult("TAA_OffWhileUpsc", 0);
+				}
 			}
-			else {
-				vtableAddr = REL::Relocation<std::uintptr_t>{ RE::VTABLE::ImageSpaceEffectTemporalAA[0] }.GetAddress();
-			}
-			auto result = Detours::X64::DetourVTable(vtableAddr, reinterpret_cast<std::uintptr_t>(&Hook_TAA_OffWhileUpsc), 8);
-			g_originalTAA_OffWhileUpsc = reinterpret_cast<TAA_OffWhileUpscFunc*>(result);
-			LogHookResult("TAA_OffWhileUpsc", result);
 		}
 	}
 
@@ -169,9 +177,9 @@ namespace F4R_Upscaling
 	{
 		{
 			
-			auto addr = ResolveAddr(0x2857110 + 0x9F, 0x235FF2, 0x83);
+			auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0x9F, REL::Id<>{ 0x235FF2 }, 0x83);
 			
-			auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_Effects_PreserveJitter));
+			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_Effects_PreserveJitter));
 			
 			g_originalEffects_PreserveJitter = reinterpret_cast<Effects_PreserveJitterFunc*>(result);
 			
@@ -186,7 +194,7 @@ namespace F4R_Upscaling
 			if (IsAE() || IsNG()) {
 				auto addr = REL::Relocation{ REL::Id<>{ 0x235E9F } }.GetAddress() + 0x110;
 				if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
-					auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_VatsTarget_SetPixelConstant));
+					auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_VatsTarget_SetPixelConstant));
 					g_originalVatsTarget_SetPixelConstant = reinterpret_cast<VatsTarget_SetPixelConstantFunc*>(result);
 					vatsHooked = (result != 0);
 				}
@@ -194,7 +202,7 @@ namespace F4R_Upscaling
 			else {
 				auto addr = REL::Relocation{ REL::Id<>{ 0xFE897 } }.GetAddress() + 0xBB;
 				if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
-					auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_VatsTarget_SetPixelConstant));
+					auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_VatsTarget_SetPixelConstant));
 					g_originalVatsTarget_SetPixelConstant = reinterpret_cast<VatsTarget_SetPixelConstantFunc*>(result);
 					vatsHooked = (result != 0);
 				}

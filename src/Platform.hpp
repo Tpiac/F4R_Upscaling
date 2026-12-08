@@ -7,6 +7,7 @@
 #include <psapi.h>
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -94,7 +95,7 @@ namespace F4R_Upscaling::Platform
 			return nullptr;
 		}
 
-		return reinterpret_cast<T>(GetProcAddress(reinterpret_cast<HMODULE>(a_module), a_name.data()));
+		return std::bit_cast<T>(GetProcAddress(reinterpret_cast<HMODULE>(a_module), a_name.data()));
 	}
 
 	[[nodiscard]] inline std::uint32_t LastErrorCode() noexcept

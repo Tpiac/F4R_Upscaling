@@ -88,7 +88,7 @@ namespace F4R_Upscaling
 		const std::filesystem::path dllPath = Platform::ModuleDirectory() / "XeSS" / "libxess.dll";
 
 		if (!module.Load(dllPath)) {
-			REX::LogCritical("Failed to load libxess.dll");
+			F4R_Upscaling::g_logger->LogCritical("Failed to load libxess.dll");
 			failed = true;
 			return false;
 		}
@@ -102,39 +102,39 @@ namespace F4R_Upscaling
 		xessIsOptimalDriver = module.Resolve<PFun_xessIsOptimalDriver>("xessIsOptimalDriver");
 
 		if (!xessD3D12CreateContext || !xessD3D12Init || !xessD3D12Execute || !xessDestroyContext) {
-			REX::LogCritical("Failed to resolve XeSS exports");
+			F4R_Upscaling::g_logger->LogCritical("Failed to resolve XeSS exports");
 			module.Unload();
 			failed = true;
 			return false;
 		}
 
 		loaded = true;
-		REX::LogInformation("libxess.dll loaded");
+		F4R_Upscaling::g_logger->LogInformation("libxess.dll loaded");
 		return true;
 	}
 
 	bool XeSS::CreateD3D12(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
 	{
 		if (!a_device || !a_context) {
-			REX::LogWarning("CreateD3D12: null device/context");
+			F4R_Upscaling::g_logger->LogWarning("CreateD3D12: null device/context");
 			return false;
 		}
 
 		device11 = a_device;
 
 		if (FAILED(a_device->QueryInterface(IID_PPV_ARGS(&device5)))) {
-			REX::LogWarning("ID3D11Device5 not available (ENB or old driver?)");
+			F4R_Upscaling::g_logger->LogWarning("ID3D11Device5 not available (ENB or old driver?)");
 			return false;
 		}
 
 		if (FAILED(a_context->QueryInterface(IID_PPV_ARGS(&context4)))) {
-			REX::LogWarning("ID3D11DeviceContext4 not available");
+			F4R_Upscaling::g_logger->LogWarning("ID3D11DeviceContext4 not available");
 			return false;
 		}
 
 		IDXGIDevice* dxgiDevice = nullptr;
 		if (FAILED(a_device->QueryInterface(IID_PPV_ARGS(&dxgiDevice)))) {
-			REX::LogWarning("IDXGIDevice not available");
+			F4R_Upscaling::g_logger->LogWarning("IDXGIDevice not available");
 			return false;
 		}
 
@@ -142,14 +142,14 @@ namespace F4R_Upscaling
 		HRESULT hr = dxgiDevice->GetAdapter(&adapter);
 		SafeRelease(dxgiDevice);
 		if (FAILED(hr) || !adapter) {
-			REX::LogWarning("Failed to get adapter");
+			F4R_Upscaling::g_logger->LogWarning("Failed to get adapter");
 			return false;
 		}
 
 		hr = D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device));
 		SafeRelease(adapter);
 		if (FAILED(hr)) {
-			REX::LogWarning("D3D12CreateDevice failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+			F4R_Upscaling::g_logger->LogWarning("D3D12CreateDevice failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			return false;
 		}
 
@@ -159,47 +159,47 @@ namespace F4R_Upscaling
 		queueDesc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL;
 		queueDesc.NodeMask = 0;
 		if (FAILED(device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&commandQueue)))) {
-			REX::LogWarning("CreateCommandQueue failed");
+			F4R_Upscaling::g_logger->LogWarning("CreateCommandQueue failed");
 			return false;
 		}
 
 		for (std::uint32_t i = 0; i < 2; i++) {
 			if (FAILED(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&commandAllocators[i])))) {
-				REX::LogWarning("CreateCommandAllocator failed");
+				F4R_Upscaling::g_logger->LogWarning("CreateCommandAllocator failed");
 				return false;
 			}
 
 			if (FAILED(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, commandAllocators[i], nullptr, IID_PPV_ARGS(&commandLists[i])))) {
-				REX::LogWarning("CreateCommandList failed");
+				F4R_Upscaling::g_logger->LogWarning("CreateCommandList failed");
 				return false;
 			}
 			commandLists[i]->Close();
 		}
 
 		if (FAILED(device->CreateFence(0, D3D12_FENCE_FLAG_SHARED, IID_PPV_ARGS(&fence)))) {
-			REX::LogWarning("CreateFence failed");
+			F4R_Upscaling::g_logger->LogWarning("CreateFence failed");
 			return false;
 		}
 
 		HANDLE sharedFenceHandle = nullptr;
 		if (FAILED(device->CreateSharedHandle(fence, nullptr, GENERIC_ALL, nullptr, &sharedFenceHandle))) {
-			REX::LogWarning("CreateSharedHandle(fence) failed");
+			F4R_Upscaling::g_logger->LogWarning("CreateSharedHandle(fence) failed");
 			return false;
 		}
 
 		hr = device5->OpenSharedFence(sharedFenceHandle, IID_PPV_ARGS(&d3d11Fence));
 		Platform::CloseNativeHandle(sharedFenceHandle);
 		if (FAILED(hr)) {
-			REX::LogWarning("OpenSharedFence failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+			F4R_Upscaling::g_logger->LogWarning("OpenSharedFence failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			return false;
 		}
 
 		if (!fenceEvent.Create()) {
-			REX::LogWarning("CreateEvent failed");
+			F4R_Upscaling::g_logger->LogWarning("CreateEvent failed");
 			return false;
 		}
 
-		REX::LogInformation("D3D12 interop initialized");
+		F4R_Upscaling::g_logger->LogInformation("D3D12 interop initialized");
 		return true;
 	}
 
@@ -211,13 +211,13 @@ namespace F4R_Upscaling
 
 		xess_result_t r = xessD3D12CreateContext(device, &context);
 		if (r != XESS_RESULT_SUCCESS) {
-			REX::LogError("xessD3D12CreateContext failed ({})", XeSSResultToString(r));
+			F4R_Upscaling::g_logger->LogError("xessD3D12CreateContext failed ({})", XeSSResultToString(r));
 			context = nullptr;
 			return false;
 		}
 
 		if (xessIsOptimalDriver && xessIsOptimalDriver(context) == XESS_RESULT_WARNING_OLD_DRIVER) {
-			REX::LogWarning("Old driver detected: XeSS quality may degrade");
+			F4R_Upscaling::g_logger->LogWarning("Old driver detected: XeSS quality may degrade");
 		}
 
 		xess_quality_settings_t quality = XESS_QUALITY_SETTING_AA;
@@ -237,7 +237,7 @@ namespace F4R_Upscaling
 		params.initFlags = XESS_INIT_FLAG_LDR_INPUT_COLOR;
 		if (a_hdrInput) {
 			params.initFlags = XESS_INIT_FLAG_NONE;
-			REX::LogInformation("XeSS: HDR input");
+			F4R_Upscaling::g_logger->LogInformation("XeSS: HDR input");
 		}
 		params.creationNodeMask = 0;
 		params.visibleNodeMask = 0;
@@ -247,7 +247,7 @@ namespace F4R_Upscaling
 
 		r = xessD3D12Init(context, &params);
 		if (r != XESS_RESULT_SUCCESS) {
-			REX::LogError("xessD3D12Init failed ({})", XeSSResultToString(r));
+			F4R_Upscaling::g_logger->LogError("xessD3D12Init failed ({})", XeSSResultToString(r));
 			xessDestroyContext(context);
 			context = nullptr;
 			return false;
@@ -309,7 +309,7 @@ namespace F4R_Upscaling
 		desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
 
 		if (FAILED(device11->CreateTexture2D(&desc, nullptr, &a_out->resource))) {
-			REX::LogError("CreateTexture2D(shared) failed fmt={} flags=0x{:x}", static_cast<int>(a_format), a_bindFlags);
+			F4R_Upscaling::g_logger->LogError("CreateTexture2D(shared) failed fmt={} flags=0x{:x}", static_cast<int>(a_format), a_bindFlags);
 			return false;
 		}
 
@@ -324,7 +324,7 @@ namespace F4R_Upscaling
 		}
 
 		if (!a_out->resource12) {
-			REX::LogError("Failed to open shared handle for fmt={}", static_cast<int>(a_format));
+			F4R_Upscaling::g_logger->LogError("Failed to open shared handle for fmt={}", static_cast<int>(a_format));
 			return false;
 		}
 
@@ -335,7 +335,7 @@ namespace F4R_Upscaling
 			srvDesc.Texture2D.MostDetailedMip = 0;
 			srvDesc.Texture2D.MipLevels = 1;
 			if (FAILED(device11->CreateShaderResourceView(a_out->resource, &srvDesc, &a_out->srv))) {
-				REX::LogError("CreateShaderResourceView(shared) failed");
+				F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(shared) failed");
 			}
 		}
 
@@ -345,7 +345,7 @@ namespace F4R_Upscaling
 			uavDesc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
 			uavDesc.Texture2D.MipSlice = 0;
 			if (FAILED(device11->CreateUnorderedAccessView(a_out->resource, &uavDesc, &a_out->uav))) {
-				REX::LogError("CreateUnorderedAccessView(shared) failed");
+				F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(shared) failed");
 			}
 		}
 		return true;
@@ -433,7 +433,7 @@ namespace F4R_Upscaling
 			static bool executeLogged = false;
 			if (!executeLogged) {
 				executeLogged = true;
-				REX::LogError("xessD3D12Execute failed ({})", XeSSResultToString(r));
+				F4R_Upscaling::g_logger->LogError("xessD3D12Execute failed ({})", XeSSResultToString(r));
 			}
 		}
 

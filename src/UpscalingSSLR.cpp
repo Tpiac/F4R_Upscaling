@@ -11,7 +11,7 @@ namespace F4R_Upscaling
 		}
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* device = GetRenderer();
 		const auto* targetIDs = GetRenderTargetIDs(rtMgr);
 		if (!rendererData || !device || !targetIDs) {
@@ -97,12 +97,12 @@ namespace F4R_Upscaling
 		pooledProxyActive = false;
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		const auto* targetIDs = GetRenderTargetIDs(rtMgr);
 
 		const bool slotReused = rendererData && targetIDs && targetIDs[LogicalRenderTarget::kSSLRBlurH] != pooledProxySlot;
 		if (slotReused) {
-			REX::LogWarning("SSLR pooled slot moved while it was held: slot={} now={}",
+			F4R_Upscaling::g_logger->LogWarning("SSLR pooled slot moved while it was held: slot={} now={}",
 				pooledProxySlot, targetIDs[LogicalRenderTarget::kSSLRBlurH]);
 		}
 

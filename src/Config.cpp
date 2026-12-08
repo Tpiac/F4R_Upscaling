@@ -18,9 +18,9 @@ namespace F4R_Upscaling
 			return std::format("{:g}", a_value);
 		}
 
-		std::string FormatBool(bool a_value)
+		const char* FormatBoolText(bool a_value)
 		{
-			return a_value ? "1" : "0";
+			return a_value ? "true" : "false";
 		}
 	}
 
@@ -107,10 +107,10 @@ namespace F4R_Upscaling
 		if constexpr (kHasDLSS) {
 		    setEntry("iDLSSPreset", FormatInt(static_cast<std::int32_t>(settings.dlssPreset)),
 				"; 0 = J, 1 = K (default), 2 = L, 3 = M");
-			setEntry("bEnableReflex", FormatBool(settings.enableReflex),
+			setEntry("bEnableReflex", FormatBoolText(settings.enableReflex),
 				"; NVIDIA Reflex to reduce game latency");
-			setEntry("bReflexBoost", FormatBool(settings.reflexBoost), {});
-			setEntry("bReflexUseFPSLimit", FormatBool(settings.reflexUseFPSLimit), {});
+			setEntry("bReflexBoost", FormatBoolText(settings.reflexBoost), {});
+			setEntry("bReflexUseFPSLimit", FormatBoolText(settings.reflexUseFPSLimit), {});
 			setEntry("fReflexFPSLimit", FormatFloat(settings.reflexFPSLimit), {});
 		}
 		setEntry("fQualityScale", FormatFloat(settings.qualityScale),
@@ -121,6 +121,13 @@ namespace F4R_Upscaling
 		setEntry("fAnisotropicMipBias", FormatFloat(settings.anisotropicMipBias),
 			"; -0.0001 = default safety net to preserve samplers from being overridden\n"
 			"; Ranging from -2.0 to 0.0");
+		setEntry("bPipboyMenu", FormatBoolText(settings.bPipboyMenu),
+			"; Block upscaling in Pipboy menu when false");
+		setEntry("bExamineMenu", FormatBoolText(settings.bExamineMenu),
+			"; Block upscaling in Examine/Workbench menus when false\n"
+			"; false also disables postAA in those menus");
+		setEntry("bPauseMenu", FormatBoolText(settings.bPauseMenu),
+			"; Block upscaling while Pause menu is open when false");
 
 		ini.SaveFile(a_path.c_str());
 	}

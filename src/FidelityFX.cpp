@@ -26,7 +26,7 @@ namespace F4R_Upscaling
 				texture->GetType(&dim);
 				if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
 					D3D11_TEXTURE2D_DESC texDesc;
-					reinterpret_cast<ID3D11Texture2D*>(texture)->GetDesc(&texDesc);
+					static_cast<ID3D11Texture2D*>(texture)->GetDesc(&texDesc);
 					res.description.width = texDesc.Width;
 					res.description.height = texDesc.Height;
 					res.description.mipCount = texDesc.MipLevels;
@@ -54,14 +54,14 @@ namespace F4R_Upscaling
 		bool hdrInput)
 	{
 		if (!fsrScratchBuffer.empty()) {
-			REX::LogWarning("CreateFSRResources: already created, skipping");
+			F4R_Upscaling::g_logger->LogWarning("CreateFSRResources: already created, skipping");
 			return true;
 		}
 
 		size_t scratchSize = ffxGetScratchMemorySizeDX11(FFX_FSR3UPSCALER_CONTEXT_COUNT);
 		fsrScratchBuffer.assign(scratchSize, std::byte{ 0 });
 		if (fsrScratchBuffer.empty() && scratchSize > 0) {
-			REX::LogError("CreateFSRResources: allocation failed");
+			F4R_Upscaling::g_logger->LogError("CreateFSRResources: allocation failed");
 			return false;
 		}
 
@@ -72,7 +72,7 @@ namespace F4R_Upscaling
 			scratchSize,
 			FFX_FSR3UPSCALER_CONTEXT_COUNT);
 		if (err != FFX_OK) {
-			REX::LogError("CreateFSRResources: ffxGetInterfaceDX11 failed error={}", static_cast<int>(err));
+			F4R_Upscaling::g_logger->LogError("CreateFSRResources: ffxGetInterfaceDX11 failed error={}", static_cast<int>(err));
 			fsrScratchBuffer.clear();
 			fsrScratchBuffer.shrink_to_fit();
 			return false;
@@ -82,7 +82,7 @@ namespace F4R_Upscaling
 		contextDesc.flags = FFX_FSR3_ENABLE_UPSCALING_ONLY;
 		if (hdrInput) {
 			contextDesc.flags |= FFX_FSR3_ENABLE_HIGH_DYNAMIC_RANGE;
-			REX::LogInformation("FSR3: HDR input");
+			F4R_Upscaling::g_logger->LogInformation("FSR3: HDR input");
 		}
 		contextDesc.maxRenderSize = { backBufferWidth, backBufferHeight };
 		contextDesc.maxUpscaleSize = { backBufferWidth, backBufferHeight };
@@ -95,7 +95,7 @@ namespace F4R_Upscaling
 
 		err = ffxFsr3ContextCreate(&fsrContext, &contextDesc);
 		if (err != FFX_OK) {
-			REX::LogError("CreateFSRResources: ffxFsr3ContextCreate failed error={} (0x{:x})",
+			F4R_Upscaling::g_logger->LogError("CreateFSRResources: ffxFsr3ContextCreate failed error={} (0x{:x})",
 				static_cast<int>(err), static_cast<int>(err));
 			fsrScratchBuffer.clear();
 			fsrScratchBuffer.shrink_to_fit();
@@ -136,10 +136,10 @@ namespace F4R_Upscaling
 		auto& aa = Upscaling::GetSingleton();
 
 		const auto* timer = RE::BSTimer::GetSingleton();
-		const float frameTimeDelta = timer ? timer->realTimeDelta * 1000.0f : 0.0f;
+		const float frameTimeDelta = timer ? timer->realTimeDelta.count() * 1000.0f : 0.0f;
 
 		FfxResource colorResource;
-		FfxResourceFromDX11Texture(colorResource, reinterpret_cast<ID3D11Resource*>(texture));
+		FfxResourceFromDX11Texture(colorResource, texture);
 
 		FfxResource depthResource = {};
 		auto* depthTexture = reinterpret_cast<ID3D11Resource*>(rendererData->depthStencilTargets[DepthStencil::kMain].texture);
@@ -197,7 +197,7 @@ namespace F4R_Upscaling
 
 		float cameraFovAngleVertical = 1.0f;
 		{
-			auto& state = RE::BSGraphics::State::GetSingleton();
+			auto& state = *RE::BSGraphics::State::GetSingleton();
 			const auto& camView = state.cameraState.camViewData;
 			float proj11 = camView.projMat[1].m128_f32[1];
 			if (proj11 != 0.0f && std::isfinite(proj11)) {
@@ -224,20 +224,20 @@ namespace F4R_Upscaling
 		dispatch.cameraFar = cameraFar;
 		dispatch.cameraFovAngleVertical = cameraFovAngleVertical;
 		dispatch.viewSpaceToMetersFactor = 1.828125f / 128.0f;
-		auto& fsrState = RE::BSGraphics::State::GetSingleton();
+		auto& fsrState = *RE::BSGraphics::State::GetSingleton();
 		dispatch.renderSize.width = renderWidth;
 		dispatch.renderSize.height = renderHeight;
 		dispatch.upscaleSize.width = fsrState.screenWidth;
 		dispatch.upscaleSize.height = fsrState.screenHeight;
 		dispatch.flags = 0;
-		dispatch.frameID = static_cast<std::uint64_t>(RE::BSGraphics::State::GetSingleton().frameCount);
+		dispatch.frameID = static_cast<std::uint64_t>(RE::BSGraphics::State::GetSingleton()->frameCount);
 
 		FfxErrorCode err = ffxFsr3ContextDispatchUpscale(&fsrContext, &dispatch);
 		if (err != FFX_OK) {
 			static bool dispatchLogged = false;
 			if (!dispatchLogged) {
 				dispatchLogged = true;
-				REX::LogError("ffxFsr3ContextDispatchUpscale failed error={} (0x{:x})",
+				F4R_Upscaling::g_logger->LogError("ffxFsr3ContextDispatchUpscale failed error={} (0x{:x})",
 					static_cast<int>(err), static_cast<int>(err));
 			}
 		}

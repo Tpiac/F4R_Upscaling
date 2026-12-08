@@ -1,7 +1,10 @@
 #include "PCH.hpp"
 #include "Upscaling.hpp"
 #include "HooksRuntime.hpp"
-#include <Detours.h>
+
+#include <optional>
+
+#include "REL/Hooks/Vft.hpp"
 
 namespace
 {
@@ -12,6 +15,7 @@ namespace
 		RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_FULLSCREEN_BLUR);
 	using FullScreenBlur_UpdateParamsFunc = bool(void*, void*);
 	FullScreenBlur_UpdateParamsFunc* g_originalFullScreenBlur_UpdateParams = nullptr;
+	std::optional<REL::Hooks::Vft<FullScreenBlur_UpdateParamsFunc>> g_vftFullScreenBlur_UpdateParams;
 	bool g_fullScreenBlurHookInstalled = false;
 	bool g_fullScreenBlurHookFailed = false;
 
@@ -68,15 +72,33 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		const auto result = Detours::X64::DetourVTable(
-			reinterpret_cast<std::uintptr_t>(vtable),
-			reinterpret_cast<std::uintptr_t>(&Hook_FullScreenBlur_UpdateParams),
-			9);
-		g_originalFullScreenBlur_UpdateParams = reinterpret_cast<FullScreenBlur_UpdateParamsFunc*>(result);
-		g_fullScreenBlurHookInstalled = result != 0;
-		if (!g_fullScreenBlurHookInstalled) {
-			g_fullScreenBlurHookFailed = true;
-			LogHookResult("FullScreenBlur_UpdateParams", 0);
+		static bool s_vtableCompared = false;
+		if (!s_vtableCompared) {
+			s_vtableCompared = true;
+			const auto live = *reinterpret_cast<std::uintptr_t*>(effect);
+			const auto stat = RE::VTABLE::ImageSpaceEffectFullScreenBlur[0].GetAddress();
+			if (live != stat) {
+				F4R_Upscaling::g_logger->LogError("FullScreenBlur vtable mismatch: live=0x{:X} static=0x{:X}; hook not installed", live, stat);
+				g_fullScreenBlurHookFailed = true;
+				return;
+			}
+		}
+
+		if (!g_vftFullScreenBlur_UpdateParams) {
+			g_vftFullScreenBlur_UpdateParams.emplace(
+				"ImageSpaceEffectFullScreenBlur",
+				RE::VTABLE::ImageSpaceEffectFullScreenBlur[0],
+				9,
+				&Hook_FullScreenBlur_UpdateParams,
+				F4R_Upscaling::g_logger);
+			g_vftFullScreenBlur_UpdateParams->Setup(**F4SE::GetTrampoline());
+			g_vftFullScreenBlur_UpdateParams->Enable();
+			g_originalFullScreenBlur_UpdateParams = g_vftFullScreenBlur_UpdateParams->get();
+			g_fullScreenBlurHookInstalled = g_vftFullScreenBlur_UpdateParams->GetIsEnabled();
+			if (!g_fullScreenBlurHookInstalled) {
+				g_fullScreenBlurHookFailed = true;
+				LogHookResult("FullScreenBlur_UpdateParams", 0);
+			}
 		}
 	}
 }

@@ -18,7 +18,7 @@ namespace F4R_Upscaling
 			ID3D11ComputeShader* shader = nullptr;
 			HRESULT hr = a_device->CreateComputeShader(a_bytecode, a_bytecodeSize, nullptr, &shader);
 			if (FAILED(hr)) {
-				REX::LogError("CreateComputeShader failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateComputeShader failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 			return shader;
@@ -49,7 +49,7 @@ namespace F4R_Upscaling
 
 			HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
 			if (FAILED(hr)) {
-				REX::LogError("CreateTexture2D(sharpenTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateTexture2D(sharpenTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 
@@ -59,7 +59,7 @@ namespace F4R_Upscaling
 			uavDesc.Texture2D.MipSlice = 0;
 			hr = a_device->CreateUnorderedAccessView(texture->resource, &uavDesc, &texture->uav);
 			if (FAILED(hr)) {
-				REX::LogError("CreateUnorderedAccessView(sharpenTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(sharpenTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 
@@ -85,7 +85,7 @@ namespace F4R_Upscaling
 
 			HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
 			if (FAILED(hr)) {
-				REX::LogError("{}: CreateTexture2D({}x{}) failed hr=0x{:x}, will retry", a_tag, a_width, a_height, static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("{}: CreateTexture2D({}x{}) failed hr=0x{:x}, will retry", a_tag, a_width, a_height, static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 
@@ -95,7 +95,7 @@ namespace F4R_Upscaling
 			srvDesc.Texture2D.MipLevels = 1;
 			hr = a_device->CreateShaderResourceView(texture->resource, &srvDesc, &texture->srv);
 			if (FAILED(hr)) {
-				REX::LogError("{}: CreateSRV failed hr=0x{:x}, will retry", a_tag, static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("{}: CreateSRV failed hr=0x{:x}, will retry", a_tag, static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 
@@ -105,7 +105,7 @@ namespace F4R_Upscaling
 			uavDesc.Texture2D.MipSlice = 0;
 			hr = a_device->CreateUnorderedAccessView(texture->resource, &uavDesc, &texture->uav);
 			if (FAILED(hr)) {
-				REX::LogError("{}: CreateUAV failed hr=0x{:x}, will retry", a_tag, static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("{}: CreateUAV failed hr=0x{:x}, will retry", a_tag, static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 
@@ -149,7 +149,7 @@ namespace F4R_Upscaling
 			ID3D11Buffer* buffer = nullptr;
 			HRESULT hr = a_device->CreateBuffer(&desc, nullptr, &buffer);
 			if (FAILED(hr)) {
-				REX::LogError("CreateBuffer({}) failed hr=0x{:x}", a_name, static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateBuffer({}) failed hr=0x{:x}", a_name, static_cast<std::uint32_t>(hr));
 				return nullptr;
 			}
 			return buffer;

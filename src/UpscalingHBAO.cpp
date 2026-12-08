@@ -11,7 +11,7 @@ namespace F4R_Upscaling
 		if (!upsclEnabled || currentScale >= 0.999f) {
 			return false;
 		}
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		if (GetDynWidthRatio(rtMgr) >= 0.999f && GetDynHeightRatio(rtMgr) >= 0.999f) {
 			return false;
 		}
@@ -65,7 +65,7 @@ namespace F4R_Upscaling
 				return false;
 			}
 		}
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		if (hbaoDepthFrame != state.frameCount || hbaoDepthFrame == 0) {
 			auto* depthSRV = reinterpret_cast<ID3D11ShaderResourceView*>(
 				rendererData->depthStencilTargets[DepthStencil::kMain].srViewDepth);
@@ -205,7 +205,7 @@ namespace F4R_Upscaling
 			return;
 		}
 		hbaoActive = false;
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		if (ctx && rendererData) {
@@ -309,7 +309,7 @@ namespace F4R_Upscaling
 			ReleaseHBAOCache();
 			return;
 		}
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		float widthRatio = GetDynWidthRatio(rtMgr);
 		float heightRatio = GetDynHeightRatio(rtMgr);
@@ -352,7 +352,7 @@ namespace F4R_Upscaling
 			lowDesc.Width = lowWidth;
 			lowDesc.Height = lowHeight;
 			if (FAILED(device->CreateTexture2D(&lowDesc, nullptr, &slot->resource))) {
-				REX::LogError("CreateTexture2D(hbaoTarget {}) failed", idx);
+				F4R_Upscaling::g_logger->LogError("CreateTexture2D(hbaoTarget {}) failed", idx);
 				ReleaseHBAOCache();
 				return;
 			}
@@ -361,7 +361,7 @@ namespace F4R_Upscaling
 				D3D11_RENDER_TARGET_VIEW_DESC rtDesc{};
 				reinterpret_cast<ID3D11RenderTargetView*>(live.rtView)->GetDesc(&rtDesc);
 				if (FAILED(device->CreateRenderTargetView(slot->resource, &rtDesc, &slot->rtv))) {
-					REX::LogError("CreateRenderTargetView(hbaoTarget {}) failed", idx);
+					F4R_Upscaling::g_logger->LogError("CreateRenderTargetView(hbaoTarget {}) failed", idx);
 					ReleaseHBAOCache();
 					return;
 				}
@@ -374,7 +374,7 @@ namespace F4R_Upscaling
 					srvDesc.Texture2D.MipLevels = 1;
 				}
 				if (FAILED(device->CreateShaderResourceView(slot->resource, &srvDesc, &slot->srv))) {
-					REX::LogError("CreateShaderResourceView(hbaoTarget {}) failed", idx);
+					F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(hbaoTarget {}) failed", idx);
 					ReleaseHBAOCache();
 					return;
 				}
@@ -383,7 +383,7 @@ namespace F4R_Upscaling
 				D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
 				reinterpret_cast<ID3D11UnorderedAccessView*>(live.uaView)->GetDesc(&uavDesc);
 				if (FAILED(device->CreateUnorderedAccessView(slot->resource, &uavDesc, &slot->uav))) {
-					REX::LogError("CreateUnorderedAccessView(hbaoTarget {}) failed", idx);
+					F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(hbaoTarget {}) failed", idx);
 					ReleaseHBAOCache();
 					return;
 				}
@@ -418,7 +418,7 @@ namespace F4R_Upscaling
 		depthLowDesc.Usage = D3D11_USAGE_DEFAULT;
 		depthLowDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 		if (FAILED(device->CreateTexture2D(&depthLowDesc, nullptr, &depthSlot->resource))) {
-			REX::LogError("CreateTexture2D(hbaoDepth) failed");
+			F4R_Upscaling::g_logger->LogError("CreateTexture2D(hbaoDepth) failed");
 			ReleaseHBAOCache();
 			return;
 		}
@@ -428,7 +428,7 @@ namespace F4R_Upscaling
 		depthSrvDesc.Texture2D.MostDetailedMip = 0;
 		depthSrvDesc.Texture2D.MipLevels = 1;
 		if (FAILED(device->CreateShaderResourceView(depthSlot->resource, &depthSrvDesc, &depthSlot->srv))) {
-			REX::LogError("CreateShaderResourceView(hbaoDepth) failed");
+			F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(hbaoDepth) failed");
 			ReleaseHBAOCache();
 			return;
 		}
@@ -437,7 +437,7 @@ namespace F4R_Upscaling
 		depthUavDesc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
 		depthUavDesc.Texture2D.MipSlice = 0;
 		if (FAILED(device->CreateUnorderedAccessView(depthSlot->resource, &depthUavDesc, &depthSlot->uav))) {
-			REX::LogError("CreateUnorderedAccessView(hbaoDepth) failed");
+			F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(hbaoDepth) failed");
 			ReleaseHBAOCache();
 			return;
 		}
@@ -445,7 +445,7 @@ namespace F4R_Upscaling
 			hbaoDepthShader = detail::CreateComputeShaderFromBytecode(kDepthCopy, kDepthCopySize, device);
 		}
 		if (!hbaoDepthShader) {
-			REX::LogError("CreateComputeShader(hbaoDepth) failed");
+			F4R_Upscaling::g_logger->LogError("CreateComputeShader(hbaoDepth) failed");
 			ReleaseHBAOCache();
 			return;
 		}

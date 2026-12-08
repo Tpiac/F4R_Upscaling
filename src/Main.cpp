@@ -9,9 +9,11 @@
 #if F4R_HAS_XESS
 #include "XeSS.hpp"
 #endif
-#include <Detours.h>
 
 #include <filesystem>
+#include <format>
+#include <iterator>
+#include <memory>
 
 bool g_enbLoaded = false;
 bool g_enbExtractionFailed = false;
@@ -52,10 +54,10 @@ void ExtractRealD3D11()
 		g_realDevice->Release();
 		g_realContext->AddRef();
 		g_realContext->Release();
-		REX::LogInformation("ENB D3D11 proxy bypassed (dev+0x{:X}, ctx+0x{:X})", devOffset, ctxOffset);
+		F4R_Upscaling::g_logger->LogInformation("ENB D3D11 proxy bypassed (dev+0x{:X}, ctx+0x{:X})", devOffset, ctxOffset);
 	}
 	else {
-		REX::LogWarning("ENB bypass failed: offsets may be wrong for this ENB version");
+		F4R_Upscaling::g_logger->LogWarning("ENB bypass failed: offsets may be wrong for this ENB version");
 		g_realDevice = nullptr;
 		g_realContext = nullptr;
 		g_enbExtractionFailed = true;
@@ -64,6 +66,15 @@ void ExtractRealD3D11()
 
 namespace
 {
+	class F4RFormatter final : public REX::Logging::IFormatter
+	{
+	public:
+		void Format(const REX::Logging::Context& a_context, std::pmr::string& a_buffer) const override
+		{
+			std::format_to(std::back_inserter(a_buffer), "[{}] {}\n", a_context.GetName(), a_context.GetRawMessage());
+		}
+	};
+
 	bool IsENBLoaded()
 	{
 		using ENBGetSDKVersionFunc = long (*)();
@@ -73,7 +84,7 @@ namespace
 			if (proc) {
 				const long version = proc();
 				if ((version / 1000) % 10 == 1) {
-					REX::LogInformation("ENB detected (SDK v{}.{})",
+					F4R_Upscaling::g_logger->LogInformation("ENB detected (SDK v{}.{})",
 						version / 1000, version % 1000);
 					return true;
 				}
@@ -83,6 +94,7 @@ namespace
 		return false;
 	}
 
+#if F4R_HAS_XESS
 	F4R_Upscaling::Method GetConfiguredMode()
 	{
 		if constexpr (F4R_Upscaling::kSoleBackend != F4R_Upscaling::Method::Off) {
@@ -92,6 +104,7 @@ namespace
 			return static_cast<F4R_Upscaling::Method>(F4R_Upscaling::Config::GetSingleton().GetInt("Settings", "iMethod", static_cast<std::int32_t>(F4R_Upscaling::kDefaultMethod)));
 		}
 	}
+#endif
 
 	void LoadConfig()
 	{
@@ -103,22 +116,22 @@ namespace
 
 		config.WriteDefaults(iniPath);
 		if (!config.Load(iniPath)) {
-			REX::LogCritical("Could not load {}", iniPath.string());
+			F4R_Upscaling::g_logger->LogCritical("Could not load {}", iniPath.string());
 		}
 	}
 
-	void OnF4SEMessage(F4SE::MessagingInterface::Message* a_msg)
+	void OnF4SEMessage(const F4SE::MessagingInterface::Message* a_msg)
 	{
 		switch (a_msg->GetType()) {
-			case F4SE::MessagingInterface::MessageType::kPostLoad: {
+			case F4SE::MessagingInterface::MessageType::PostLoad: {
 				g_enbLoaded = IsENBLoaded();
 				F4R_Upscaling::Upscaling::GetSingleton().LoadSettings();
 				F4R_Upscaling::Upscaling::GetSingleton().Init();
 				F4R_Upscaling::WorldTransformFix::InstallHooks();
 				break;
 			}
-			case F4SE::MessagingInterface::MessageType::kPostLoadGame:
-			case F4SE::MessagingInterface::MessageType::kNewGame: {
+			case F4SE::MessagingInterface::MessageType::PostLoadGame:
+			case F4SE::MessagingInterface::MessageType::NewGame: {
 				F4R_Upscaling::Upscaling::GetSingleton().InvalidateFlareDepth();
 				F4R_Upscaling::Upscaling::GetSingleton().RequestReset();
 				break;
@@ -176,14 +189,16 @@ namespace F4R_Upscaling
 
 	void InstallD3D11Hook()
 	{
-		const auto module = F4R_Upscaling::Platform::ExecutableModule();
-		auto result = Detours::IATHook(
-			module, "d3d11.dll", "D3D11CreateDeviceAndSwapChain",
+		const auto module = reinterpret_cast<REX::W32::HMODULE>(F4R_Upscaling::Platform::ExecutableModule());
+		auto result = REL::SetImportFunctionPointer(
+			module,
+			"d3d11.dll",
+			"D3D11CreateDeviceAndSwapChain",
 			reinterpret_cast<std::uintptr_t>(&Hook_D3D11CreateDeviceAndSwapChain));
 		g_originalD3D11CreateDeviceAndSwapChain = reinterpret_cast<D3D11CreateDeviceAndSwapChainFunc>(result);
 
 		if (!result) {
-			REX::LogWarning("D3D11CreateDeviceAndSwapChain IAT hook FAILED");
+			F4R_Upscaling::g_logger->LogWarning("D3D11CreateDeviceAndSwapChain IAT hook FAILED");
 		}
 	}
 }
@@ -191,11 +206,21 @@ namespace F4R_Upscaling
 
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
-	F4SE::InitInfo initInfo;
-	initInfo.logFormat = "%v";
-	F4SE::Init(a_f4se, initInfo);
+	std::unique_ptr<const REX::Logging::IFormatter> formatter = std::make_unique<F4RFormatter>();
+	auto logger =
+		std::make_shared<REX::Logging::Logger>(std::string(F4R_MODULE_NAME), REX::NotNull{std::move(formatter)});
+	F4R_Upscaling::g_logger = logger;
 
-	REX::LogInformation("F4SE {} & {}", F4SE::GetF4SEVersion(), F4SE::GetRuntimeVersion());
+	logger->SetFlushLevel(REX::Logging::Level::Information);
+
+	F4SE::SetupOptions setupOptions;
+	setupOptions.logger = logger;
+	setupOptions.logRotationCount = 0;
+	setupOptions.logRotationByteSize = 0;
+	setupOptions.useHooks = false;
+	setupOptions.useTrampoline = true;
+	setupOptions.trampolineSize = 1024;
+	F4SE::Setup(REX::NotNull{a_f4se}, std::move(setupOptions));
 
 	LoadConfig();
 

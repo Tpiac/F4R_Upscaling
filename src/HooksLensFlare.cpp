@@ -1,7 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling.hpp"
 #include "HooksRuntime.hpp"
-#include <Detours.h>
 
 namespace
 {
@@ -13,7 +12,7 @@ namespace
 
 	void Hook_LensFlare_ForceFullResDepth(RE::NiCamera* a_camera)
 	{
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto& up = Upscaling::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
@@ -31,7 +30,7 @@ namespace
 
 					if (copySRV) {
 						auto* rCtx = reinterpret_cast<REX::W32::ID3D11DeviceContext*>(ctx);
-						rCtx->CopyResource(reinterpret_cast<REX::W32::ID3D11Resource*>(up.flareDepthCopyTexture), reinterpret_cast<REX::W32::ID3D11Resource*>(srcTexture));
+						rCtx->CopyResource(reinterpret_cast<REX::W32::ID3D11Resource*>(up.flareDepthCopyTexture), static_cast<REX::W32::ID3D11Resource*>(srcTexture));
 
 						auto* savedSRV = dst.srViewDepth;
 						dst.srViewDepth = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(copySRV);
@@ -57,16 +56,16 @@ namespace F4R_Upscaling
 	void InstallLensFlareForceFullResDepthHook()
 	{
 		{
-			std::uintptr_t addr;
-			if (IsAE() || IsNG()) {
-				addr = REL::Relocation{ REL::Id<>{ 2317547 } }.GetAddress();
+			if (!g_originalLensFlare_ForceFullResDepth) {
+				const auto addr = (IsAE() || IsNG())
+					? REL::Relocation{ REL::Id<>{ 2317547 } }.GetAddress()
+					: REL::Relocation{ REL::Id<>{ 676108 } }.GetAddress();
+				g_originalLensFlare_ForceFullResDepth = reinterpret_cast<LensFlare_ForceFullResDepthFunc*>(addr);
+				InstallDetour(
+					reinterpret_cast<void**>(&g_originalLensFlare_ForceFullResDepth),
+					reinterpret_cast<void*>(&Hook_LensFlare_ForceFullResDepth),
+					"LensFlare_ForceFullResDepth");
 			}
-			else {
-				addr = REL::Relocation{ REL::Id<>{ 676108 } }.GetAddress();
-			}
-			auto result = Detours::X64::DetourFunction(addr, reinterpret_cast<std::uintptr_t>(&Hook_LensFlare_ForceFullResDepth));
-			g_originalLensFlare_ForceFullResDepth = reinterpret_cast<LensFlare_ForceFullResDepthFunc*>(result);
-			LogHookResult("LensFlare_ForceFullResDepth", result);
 		}
 	}
 }

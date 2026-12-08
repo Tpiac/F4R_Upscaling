@@ -1,34 +1,61 @@
 #pragma once
 
+#include <detours/detours.h>
+
 namespace
 {
 	using namespace RE;
 	using namespace RE::BSGraphics;
 	using namespace F4R_Upscaling;
 
-	inline std::uintptr_t GetAEAddr(std::uintptr_t a_aeID, std::ptrdiff_t a_subOffset)
+	inline std::uintptr_t GetAEAddr(const REL::IId& a_aeId, std::ptrdiff_t a_aeSub = 0)
 	{
-		return REL::Relocation{ REL::Id<>{ a_aeID } }.GetAddress() + a_subOffset;
+		return REL::Relocation{ a_aeId, a_aeSub }.GetAddress();
 	}
 
-	inline std::uintptr_t GetOGAddr(std::uintptr_t a_ogRVA)
+	inline std::uintptr_t GetOGAddr(const REL::IId& a_ogId, std::ptrdiff_t a_ogSub = 0)
 	{
-		return REL::Module::GetSingleton()->GetBaseAddress() + a_ogRVA;
+		return REL::Relocation{ a_ogId, a_ogSub }.GetAddress();
 	}
 
-	inline std::uintptr_t ResolveAddr(std::uintptr_t a_ogRVA, std::uintptr_t a_aeID, std::ptrdiff_t a_aeSub)
+	inline std::uintptr_t ResolveAddr(const REL::IId& a_ogId, std::ptrdiff_t a_ogSub,
+	                                  const REL::IId& a_aeId, std::ptrdiff_t a_aeSub)
 	{
 		if (IsAE() || IsNG()) {
-			return GetAEAddr(a_aeID, a_aeSub);
+			return GetAEAddr(a_aeId, a_aeSub);
 		}
-		return GetOGAddr(a_ogRVA);
+		return GetOGAddr(a_ogId, a_ogSub);
 	}
 
 	inline void LogHookResult(std::string_view a_name, std::uintptr_t a_original)
 	{
 		if (!a_original) {
-			REX::LogWarning("{} FAILED", a_name);
+			F4R_Upscaling::g_logger->LogWarning("{} FAILED", a_name);
 		}
+	}
+
+	inline LONG InstallDetour(void** a_func, void* a_thunk, const char* a_name)
+	{
+		LONG result = DetourTransactionBegin();
+		if (result == NO_ERROR) {
+			result = DetourUpdateThread(GetCurrentThread());
+			if (result == NO_ERROR) {
+				result = DetourAttach(a_func, a_thunk);
+			}
+			if (result == NO_ERROR) {
+				result = DetourTransactionCommit();
+			}
+			else {
+				DetourTransactionAbort();
+			}
+		}
+		else {
+			DetourTransactionAbort();
+		}
+		if (result != NO_ERROR && F4R_Upscaling::g_logger) {
+			F4R_Upscaling::g_logger->LogError("Detours failed to hook {} (error {})", a_name, result);
+		}
+		return result;
 	}
 }
 

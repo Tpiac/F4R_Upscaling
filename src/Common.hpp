@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 
 #ifndef NOMINMAX
@@ -25,8 +26,15 @@ namespace RE::BSGraphics
 	class RenderTargetManager;
 }
 
+namespace REX::Logging
+{
+	class ILogger;
+}
+
 namespace F4R_Upscaling
 {
+	inline std::shared_ptr<REX::Logging::ILogger> g_logger;
+
 	template <class T>
 	inline void SafeRelease(T*& a_ptr) noexcept
 	{
@@ -244,6 +252,10 @@ enum class QualityMode : std::int32_t
 		float reflexFPSLimit = 60.0f;
 
 		DLSSPresetChoice dlssPreset = DLSSPresetChoice::K;
+
+		bool bPipboyMenu = true;
+		bool bExamineMenu = true;
+		bool bPauseMenu = true;
 	};
 
 	struct Texture2D
@@ -332,8 +344,8 @@ namespace F4R_Upscaling
 	struct FullResRenderScope
 	{
 		explicit FullResRenderScope(bool a_active) noexcept :
-			manager(a_active ? &RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr),
-			state(a_active ? &RE::BSGraphics::State::GetSingleton() : nullptr)
+			manager(a_active ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr),
+			state(a_active ? RE::BSGraphics::State::GetSingleton() : nullptr)
 		{
 			if (manager) {
 				savedWidthRatio = GetDynWidthRatio(*manager);
@@ -388,10 +400,10 @@ namespace F4R_Upscaling
 			const auto target = static_cast<std::uint32_t>(a_renderer.customRenderTarget);
 			return target == RenderTarget::kPipboyTarget || target == RenderTarget::kPipboyTargetSwap;
 		}
-		if (a_renderer.postfx == RE::Interface3D::PostEffect::kHUDGlass ||
-			a_renderer.postfx == RE::Interface3D::PostEffect::kHUDGlassWithMod) {
+		if (a_renderer.postfx == RE::Interface3D::PostEffect::HUDGlass ||
+			a_renderer.postfx == RE::Interface3D::PostEffect::HUDGlassWithMod) {
 			return false;
 		}
-		return a_renderer.omsize == RE::Interface3D::OffscreenMenuSize::kPipboy;
+		return a_renderer.omsize == RE::Interface3D::OffscreenMenuSize::Pipboy;
 	}
 }

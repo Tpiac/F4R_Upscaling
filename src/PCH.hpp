@@ -1,11 +1,11 @@
 #pragma once
 
 // IWYU pragma: begin_exports
-#include "F4SE/F4SE.hpp"
-
-#include "RE/Game.hpp"
+#include <CommonLibF4.hpp>
 
 #include "Common.hpp"
+
+#include <utility>
 
 #if F4R_HAS_STREAMLINE
 #include <sl.h>

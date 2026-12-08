@@ -32,7 +32,7 @@ namespace F4R_Upscaling
 		std::int32_t GetJitterPhaseCount(std::int32_t a_renderWidth, std::int32_t a_displayWidth, float a_basePhaseCount)
 		{
 			const std::int32_t jitterPhaseCount =
-				std::int32_t(a_basePhaseCount * pow(float(a_displayWidth) / a_renderWidth, 2.0f));
+				std::int32_t(a_basePhaseCount * pow(static_cast<float>(a_displayWidth) / static_cast<float>(a_renderWidth), 2.0f));
 			return jitterPhaseCount;
 		}
 
@@ -83,14 +83,11 @@ namespace F4R_Upscaling
 	void Upscaling::Init()
 	{
 		if (initialized) {
-			REX::LogWarning("Init called twice: ignoring (hooks already installed)");
+			F4R_Upscaling::g_logger->LogWarning("Init called twice: ignoring (hooks already installed)");
 			return;
 		}
 		initialized = true;
 		ResetProxyPassProfiles();
-
-		auto* branchPool = F4SE::GetTrampolineInterface()->AllocateFromBranchPool(256);
-		REL::GetTrampoline()->Init(branchPool, 256);
 
 		InstallHooks();
 		UpdateGameSettings();
@@ -102,8 +99,12 @@ namespace F4R_Upscaling
 		if (!ui) {
 			return false;
 		}
-
-		return ui->IsMenuOpen<RE::LockpickingMenu>().value_or(false);
+		auto& up = F4R_Upscaling::Upscaling::GetSingleton();
+		bool blocked = ui->IsMenuOpen<RE::LockpickingMenu>().value_or(false);
+		if (!up.settings.bPipboyMenu)  blocked |= ui->IsMenuOpen<RE::PipboyMenu>().value_or(false);
+		if (!up.settings.bExamineMenu) blocked |= ui->IsMenuOpen<RE::ExamineMenu>().value_or(false);
+		if (!up.settings.bPauseMenu)   blocked |= ui->IsMenuOpen<RE::PauseMenu>().value_or(false);
+		return blocked;
 	}
 
 	void Upscaling::Update()
@@ -131,7 +132,7 @@ auto method = settings.method;
 			if (streamline.initialized && !streamline.featureDLSS) {
 				if (!dlssUnsupportedLogged) {
 					settings.method = lastWorkingMethod;
-					REX::LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
+					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
 					dlssUnsupportedLogged = true;
 method = settings.method;
 					resetHistory = true;
@@ -176,8 +177,8 @@ method = settings.method;
 			ExtractRealD3D11();
 		}
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 
 		float desiredScale = 1.0f;
 		if (upsclEnabled && !g_enbLoaded) {
@@ -310,8 +311,8 @@ method = settings.method;
 			return;
 		}
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
-		auto& rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
+		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 
 		auto* backBufferSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[RenderTarget::kFrameBuffer].srView);
 		if (!backBufferSRV) {
@@ -330,7 +331,7 @@ method = settings.method;
 				backBufferResource->Release();
 				return;
 			}
-			ctx->CopyResource(reinterpret_cast<ID3D11Resource*>(xessColorTexture->resource), backBufferResource);
+			ctx->CopyResource(static_cast<ID3D11Resource*>(xessColorTexture->resource), backBufferResource);
 		}
 		else
 #endif
@@ -339,7 +340,7 @@ method = settings.method;
 				backBufferResource->Release();
 				return;
 			}
-			ctx->CopyResource(reinterpret_cast<ID3D11Resource*>(workingTexture->resource), backBufferResource);
+			ctx->CopyResource(static_cast<ID3D11Resource*>(workingTexture->resource), backBufferResource);
 		}
 
 		std::uint32_t renderW = static_cast<std::uint32_t>(static_cast<float>(state.screenWidth) * GetDynWidthRatio(rtMgr) + 0.5f);
@@ -434,7 +435,7 @@ method = settings.method;
 				fidelityFX->Apply(workingTexture->resource, jitterX, jitterY, renderW, renderH);
 			}
 
-			ctx->CopyResource(backBufferResource, reinterpret_cast<ID3D11Resource*>(workingTexture->resource));
+			ctx->CopyResource(backBufferResource, static_cast<ID3D11Resource*>(workingTexture->resource));
 		}
 #endif
 #if F4R_HAS_XESS

@@ -3,9 +3,9 @@
 #include "Upscaling.hpp"
 
 #include <cmath>
-#include <sl_matrix_helpers.h>
 
 #if F4R_HAS_STREAMLINE
+#include <sl_matrix_helpers.h>
 
 namespace F4R_Upscaling
 {
@@ -21,10 +21,10 @@ namespace F4R_Upscaling
 		{
 			switch (a_type) {
 				case sl::LogType::eError:
-					REX::LogError("[SL]: {}", a_msg);
+					F4R_Upscaling::g_logger->LogError("[SL]: {}", a_msg);
 					break;
 				case sl::LogType::eWarn:
-					REX::LogWarning("[SL]: {}", a_msg);
+					F4R_Upscaling::g_logger->LogWarning("[SL]: {}", a_msg);
 					break;
 				default:
 					break;
@@ -50,16 +50,16 @@ namespace F4R_Upscaling
 	void Streamline::LoadInterposer()
 	{
 		if (!interposer.Load(L"Data/F4SE/Plugins/Streamline/sl.interposer.dll")) {
-			REX::LogCritical("Failed to load interposer: Error Code {0:x}", Platform::LastErrorCode());
+			F4R_Upscaling::g_logger->LogCritical("Failed to load interposer: Error Code {0:x}", Platform::LastErrorCode());
 		}
 	}
 
 	void Streamline::Initialize()
 	{
-		REX::LogInformation("Streamline: Initializing");
+		F4R_Upscaling::g_logger->LogInformation("Streamline: Initializing");
 
 		if (!interposer.IsValid()) {
-			REX::LogCritical("Streamline: initialize failed interposer not loaded");
+			F4R_Upscaling::g_logger->LogCritical("Streamline: initialize failed interposer not loaded");
 			return;
 		}
 
@@ -77,7 +77,7 @@ namespace F4R_Upscaling
 		slSetD3DDevice = interposer.Resolve<PFun_slSetD3DDevice*>("slSetD3DDevice");
 
 		if (!slInit) {
-			REX::LogCritical("slInit not found in interposer");
+			F4R_Upscaling::g_logger->LogCritical("slInit not found in interposer");
 			return;
 		}
 
@@ -106,19 +106,19 @@ namespace F4R_Upscaling
 		sl::Result result = slInit(pref, sl::kSDKVersion);
 		if (result == sl::Result::eOk) {
 			initialized = true;
-			REX::LogInformation("Streamline: initialized");
+			F4R_Upscaling::g_logger->LogInformation("Streamline: initialized");
 		}
 		else {
-			REX::LogCritical("Streamline: failed to initialize (result={})", static_cast<int>(result));
+			F4R_Upscaling::g_logger->LogCritical("Streamline: failed to initialize (result={})", static_cast<int>(result));
 		}
 	}
 
 	void Streamline::CheckFeatures(IDXGIAdapter* a_adapter)
 	{
-		REX::LogInformation("DLSS: Checking features");
+		F4R_Upscaling::g_logger->LogInformation("DLSS: Checking features");
 
 		if (!a_adapter) {
-			REX::LogWarning("CheckFeatures: adapter is null");
+			F4R_Upscaling::g_logger->LogWarning("CheckFeatures: adapter is null");
 			return;
 		}
 
@@ -135,7 +135,7 @@ namespace F4R_Upscaling
 		if (nvidiaAdapter && slSetFeatureLoaded) {
 			sl::Result res = slSetFeatureLoaded(sl::kFeatureReflex, true);
 			if (res != sl::Result::eOk) {
-				REX::LogWarning("Could not request NVIDIA Reflex (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogWarning("Could not request NVIDIA Reflex (result={})", static_cast<int>(res));
 			}
 		}
 
@@ -143,26 +143,26 @@ namespace F4R_Upscaling
 		slIsFeatureLoaded(sl::kFeatureDLSS, featureDLSS);
 
 		if (!featureDLSS) {
-			REX::LogWarning("DLSS: feature not loaded");
+			F4R_Upscaling::g_logger->LogWarning("DLSS: feature not loaded");
 
 			sl::FeatureRequirements req{};
 			sl::Result res = slGetFeatureRequirements(sl::kFeatureDLSS, req);
 			if (res != sl::Result::eOk) {
-				REX::LogError("slGetFeatureRequirements failed (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogError("slGetFeatureRequirements failed (result={})", static_cast<int>(res));
 			}
 			return;
 		}
 
-		REX::LogInformation("DLSS: feature loaded");
+		F4R_Upscaling::g_logger->LogInformation("DLSS: feature loaded");
 
 		sl::Result res = slIsFeatureSupported(sl::kFeatureDLSS, adapterInfo);
 		featureDLSS = (res == sl::Result::eOk);
 		if (!featureDLSS) {
-			REX::LogError("DLSS is not supported (result={})", static_cast<int>(res));
+			F4R_Upscaling::g_logger->LogError("DLSS is not supported (result={})", static_cast<int>(res));
 			return;
 		}
 
-		REX::LogInformation("DLSS: available");
+		F4R_Upscaling::g_logger->LogInformation("DLSS: available");
 	}
 
 	void Streamline::PostDevice()
@@ -171,7 +171,7 @@ namespace F4R_Upscaling
 			const bool dlssBound =
 				slGetFeatureFunction(sl::kFeatureDLSS, "slDLSSSetOptions", reinterpret_cast<void*&>(slDLSSSetOptions)) == sl::Result::eOk;
 			if (!dlssBound) {
-				REX::LogWarning("Streamline: slDLSSSetOptions not resolved, DLSS dispatch unavailable");
+				F4R_Upscaling::g_logger->LogWarning("Streamline: slDLSSSetOptions not resolved, DLSS dispatch unavailable");
 			}
 		}
 
@@ -179,10 +179,10 @@ namespace F4R_Upscaling
 			bool bound = slGetFeatureFunction(sl::kFeatureReflex, "slReflexSetOptions", reinterpret_cast<void*&>(slReflexSetOptions)) == sl::Result::eOk;
 			bound &= slGetFeatureFunction(sl::kFeatureReflex, "slReflexSleep", reinterpret_cast<void*&>(slReflexSleep)) == sl::Result::eOk;
 			featureReflex = bound && slReflexSetOptions && slReflexSleep;
-			REX::LogInformation("Streamline: Reflex {}", featureReflex ? "initialized" : "not initialized");
+			F4R_Upscaling::g_logger->LogInformation("Streamline: Reflex {}", featureReflex ? "initialized" : "not initialized");
 		}
 		else {
-			REX::LogInformation("Streamline: Reflex is not available");
+			F4R_Upscaling::g_logger->LogInformation("Streamline: Reflex is not available");
 		}
 	}
 
@@ -190,7 +190,7 @@ namespace F4R_Upscaling
 	{
 		sl::Constants constants{};
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		const auto& camView = state.cameraState.camViewData;
 
 		sl::float4x4 viewMatrix = ToSLMatrix(reinterpret_cast<const float*>(camView.viewMat.data()));
@@ -234,7 +234,7 @@ namespace F4R_Upscaling
 			static bool tokenLogged = false;
 			if (!tokenLogged) {
 				tokenLogged = true;
-				REX::LogError("Could not get frame token");
+				F4R_Upscaling::g_logger->LogError("Could not get frame token");
 			}
 			return;
 		}
@@ -244,7 +244,7 @@ namespace F4R_Upscaling
 			static bool constantsLogged = false;
 			if (!constantsLogged) {
 				constantsLogged = true;
-				REX::LogError("Could not set constants (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogError("Could not set constants (result={})", static_cast<int>(res));
 			}
 		}
 	}
@@ -255,7 +255,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		if (frameToken && frameTokenFrame == state.frameCount) {
 			return true;
 		}
@@ -294,7 +294,7 @@ namespace F4R_Upscaling
 			options.mode = mode;
 			options.frameLimitUs = frameLimitUs;
 			if (slReflexSetOptions(options) != sl::Result::eOk) {
-				REX::LogError("Could not set Reflex options");
+				F4R_Upscaling::g_logger->LogError("Could not set Reflex options");
 				return;
 			}
 			reflexOptionsValid = true;
@@ -306,7 +306,7 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 		if (lastReflexFrame == state.frameCount) {
 			return;
 		}
@@ -315,7 +315,7 @@ namespace F4R_Upscaling
 		if (AcquireFrameToken()) {
 			sl::Result res = slReflexSleep(*frameToken);
 			if (res != sl::Result::eOk) {
-				REX::LogWarning("Could not submit Reflex sleep (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogWarning("Could not submit Reflex sleep (result={})", static_cast<int>(res));
 			}
 		}
 	}
@@ -335,7 +335,7 @@ namespace F4R_Upscaling
 			static bool tokenLogged = false;
 			if (!tokenLogged) {
 				tokenLogged = true;
-				REX::LogError("Could not get frame token");
+				F4R_Upscaling::g_logger->LogError("Could not get frame token");
 			}
 			return;
 		}
@@ -343,7 +343,7 @@ namespace F4R_Upscaling
 		UpdateConstants(a_jitterX, a_jitterY);
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 
 		auto* ctx = reinterpret_cast<ID3D11DeviceContext*>(rendererData->context);
 		if (!ctx) {
@@ -393,7 +393,7 @@ namespace F4R_Upscaling
 			static bool optionsLogged = false;
 			if (!optionsLogged) {
 				optionsLogged = true;
-				REX::LogCritical("Could not enable DLSS (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogCritical("Could not enable DLSS (result={})", static_cast<int>(res));
 			}
 		}
 
@@ -417,7 +417,7 @@ namespace F4R_Upscaling
 		};
 
 		if (!slSetTagForFrame) {
-			REX::LogError("slSetTagForFrame not found in interposer");
+			F4R_Upscaling::g_logger->LogError("slSetTagForFrame not found in interposer");
 			return;
 		}
 
@@ -426,7 +426,7 @@ namespace F4R_Upscaling
 			static bool tagLogged = false;
 			if (!tagLogged) {
 				tagLogged = true;
-				REX::LogError("slSetTagForFrame failed (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogError("slSetTagForFrame failed (result={})", static_cast<int>(res));
 			}
 		}
 
@@ -436,7 +436,7 @@ namespace F4R_Upscaling
 			static bool evalLogged = false;
 			if (!evalLogged) {
 				evalLogged = true;
-				REX::LogError("slEvaluateFeature failed (result={})", static_cast<int>(res));
+				F4R_Upscaling::g_logger->LogError("slEvaluateFeature failed (result={})", static_cast<int>(res));
 			}
 		}
 

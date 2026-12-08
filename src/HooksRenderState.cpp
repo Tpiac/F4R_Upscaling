@@ -2,7 +2,6 @@
 #include "Upscaling.hpp"
 #include "WorldTransformFix.hpp"
 #include "HooksRuntime.hpp"
-#include <Detours.h>
 
 namespace
 {
@@ -69,8 +68,8 @@ namespace F4R_Upscaling
 	void InstallPreRenderUpdateUpscStateHook()
 	{
 		{
-			auto addr = ResolveAddr(0x2857480 + 0x14B, 0x235FF1, 0x29F);
-			auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_PreRender_UpdateUpscState));
+			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x14B, REL::Id<>{ 0x235FF1 }, 0x29F);
+			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_PreRender_UpdateUpscState));
 			g_originalPreRender_UpdateUpscState = reinterpret_cast<PreRender_UpdateUpscStateFunc*>(result);
 			LogHookResult("PreRender_UpdateUpscState", result);
 		}
@@ -79,8 +78,8 @@ namespace F4R_Upscaling
 	void InstallPostRenderUpscThenRestoreFullResHook()
 	{
 		{
-			auto addr = ResolveAddr(0x2857110 + 0xE1, 0x235FF2, 0xC5);
-			auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_PostRender_UpscThenRestoreFullRes));
+			auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0xE1, REL::Id<>{ 0x235FF2 }, 0xC5);
+			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_PostRender_UpscThenRestoreFullRes));
 			g_originalPostRender_UpscThenRestoreFullRes = reinterpret_cast<PostRender_UpscThenRestoreFullResFunc*>(result);
 			LogHookResult("PostRender_UpscThenRestoreFullRes", result);
 		}
@@ -89,8 +88,8 @@ namespace F4R_Upscaling
 	void InstallSamplerStateOverrideMipBiasHook()
 	{
 		{
-			auto addr = ResolveAddr(0x2857480 + 0x17F, 0x235FF1, 0x2E3);
-			auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SamplerState_OverrideMipBias));
+			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x17F, REL::Id<>{ 0x235FF1 }, 0x2E3);
+			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SamplerState_OverrideMipBias));
 			g_originalSamplerState_OverrideMipBias = reinterpret_cast<SamplerState_OverrideMipBiasFunc*>(result);
 			LogHookResult("SamplerState_OverrideMipBias", result);
 		}
@@ -99,8 +98,8 @@ namespace F4R_Upscaling
 	void InstallSamplerStateRestoreMipBiasHook()
 	{
 		{
-			auto addr = ResolveAddr(0x2857480 + 0x1C9, 0x235FF1, 0x3A6);
-			auto result = REL::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SamplerState_RestoreMipBias));
+			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x1C9, REL::Id<>{ 0x235FF1 }, 0x3A6);
+			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SamplerState_RestoreMipBias));
 			g_originalSamplerState_RestoreMipBias = reinterpret_cast<SamplerState_RestoreMipBiasFunc*>(result);
 			LogHookResult("SamplerState_RestoreMipBias", result);
 		}
@@ -109,7 +108,7 @@ namespace F4R_Upscaling
 	void Upscaling::InvokeHBAODynRes(bool a_dynamic)
 	{
 		if (g_originalPostRender_UpscThenRestoreFullRes) {
-			auto& rtMgr = RenderTargetManager::GetSingleton();
+			auto& rtMgr = *RenderTargetManager::GetSingleton();
 			g_originalPostRender_UpscThenRestoreFullRes(&rtMgr, a_dynamic);
 		}
 	}

@@ -63,7 +63,7 @@ namespace F4R_Upscaling
 	void Upscaling::CheckResources()
 	{
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		auto& state = RE::BSGraphics::State::GetSingleton();
+		auto& state = *RE::BSGraphics::State::GetSingleton();
 
 		auto* device = GetRenderer();
 		if (!device) {
@@ -87,7 +87,7 @@ namespace F4R_Upscaling
 				bbRes->GetType(&dim);
 				if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
 					D3D11_TEXTURE2D_DESC texDesc;
-					reinterpret_cast<ID3D11Texture2D*>(bbRes)->GetDesc(&texDesc);
+					static_cast<ID3D11Texture2D*>(bbRes)->GetDesc(&texDesc);
 					backBufferFormat = texDesc.Format;
 				}
 				bbRes->Release();
@@ -171,7 +171,7 @@ namespace F4R_Upscaling
 			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET;
 			HRESULT hr = device->CreateTexture2D(&texDesc, nullptr, &workingTexture->resource);
 			if (FAILED(hr)) {
-				REX::LogError("CreateTexture2D(workingTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateTexture2D(workingTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				workingTexture.reset();
 				return;
 			}
@@ -192,7 +192,7 @@ namespace F4R_Upscaling
 			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 			HRESULT hr = device->CreateTexture2D(&texDesc, nullptr, &workingTexture->resource);
 			if (FAILED(hr)) {
-				REX::LogError("CreateTexture2D(workingTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateTexture2D(workingTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				workingTexture.reset();
 				return;
 			}
@@ -203,7 +203,7 @@ namespace F4R_Upscaling
 			srvDesc.Texture2D.MipLevels = 1;
 			hr = device->CreateShaderResourceView(workingTexture->resource, &srvDesc, &workingTexture->srv);
 			if (FAILED(hr)) {
-				REX::LogError("CreateShaderResourceView(workingTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(workingTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			}
 		}
 
@@ -220,7 +220,7 @@ namespace F4R_Upscaling
 			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET;
 			HRESULT hr = device->CreateTexture2D(&texDesc, nullptr, &dlssOutputTexture->resource);
 			if (FAILED(hr)) {
-				REX::LogError("CreateTexture2D(dlssOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateTexture2D(dlssOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				dlssOutputTexture.reset();
 				return;
 			}
@@ -231,7 +231,7 @@ namespace F4R_Upscaling
 			srvDesc.Texture2D.MipLevels = 1;
 			hr = device->CreateShaderResourceView(dlssOutputTexture->resource, &srvDesc, &dlssOutputTexture->srv);
 			if (FAILED(hr)) {
-				REX::LogError("CreateShaderResourceView(dlssOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+				F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(dlssOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 				dlssOutputTexture.reset();
 				return;
 			}
@@ -253,7 +253,7 @@ namespace F4R_Upscaling
 				texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 				HRESULT hr = device->CreateTexture2D(&texDesc, nullptr, &motionVectorTexture->resource);
 				if (FAILED(hr)) {
-					REX::LogError("CreateTexture2D(motionVector) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+					F4R_Upscaling::g_logger->LogError("CreateTexture2D(motionVector) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 					motionVectorTexture.reset();
 					return;
 				}
@@ -264,7 +264,7 @@ namespace F4R_Upscaling
 				uavDesc.Texture2D.MipSlice = 0;
 				hr = device->CreateUnorderedAccessView(motionVectorTexture->resource, &uavDesc, &motionVectorTexture->uav);
 				if (FAILED(hr)) {
-					REX::LogError("CreateUnorderedAccessView(motionVector) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+					F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(motionVector) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 					motionVectorTexture.reset();
 					return;
 				}
@@ -275,7 +275,7 @@ namespace F4R_Upscaling
 				srvDesc.Texture2D.MipLevels = 1;
 				hr = device->CreateShaderResourceView(motionVectorTexture->resource, &srvDesc, &motionVectorTexture->srv);
 				if (FAILED(hr)) {
-					REX::LogError("CreateShaderResourceView(motionVector) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+					F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(motionVector) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 					motionVectorTexture.reset();
 					return;
 				}
@@ -292,11 +292,11 @@ namespace F4R_Upscaling
 					device,
 					state.screenWidth, state.screenHeight,
 					backBufferFormat, IsHDRColorFormat(typedFormat))) {
-				REX::LogError("CheckResources: CreateFSRResources failed");
+				F4R_Upscaling::g_logger->LogError("CheckResources: CreateFSRResources failed");
 				fidelityFX.reset();
 			}
 			else if (g_enbLoaded && settings.qualityMode != QualityMode::Native) {
-				REX::LogInformation("ENB forces Native for FSR3");
+				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for FSR3");
 			}
 		}
 #endif
@@ -304,10 +304,10 @@ namespace F4R_Upscaling
 		if (method == Method::XeSS) {
 			auto* context = GetImmediateContext();
 			auto& xess = XeSS::GetSingleton();
-			auto& rtMgrFb = RE::BSGraphics::RenderTargetManager::GetSingleton();
+			auto& rtMgrFb = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 			auto fallbackNative = [&](const char* a_reason) {
 				if (!xess.disabled) {
-					REX::LogWarning("XeSS disabled: {} fallback to Native", a_reason);
+					F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", a_reason);
 					xess.disabled = true;
 				}
 				xess.DestroyContext();
@@ -331,7 +331,7 @@ namespace F4R_Upscaling
 
 			if (!xess.device) {
 				if (!xess.CreateD3D12(device, context)) {
-					REX::LogError("CheckResources: D3D12 interop failed");
+					F4R_Upscaling::g_logger->LogError("CheckResources: D3D12 interop failed");
 					fallbackNative("D3D12 interop unavailable");
 					return;
 				}
@@ -343,7 +343,7 @@ namespace F4R_Upscaling
 			if (!xessColorTexture) {
 				xessColorTexture = std::make_unique<SharedTexture2D>();
 				if (!xess.CreateSharedTexture(xessColorTexture.get(), width, height, backBufferFormat, D3D11_BIND_SHADER_RESOURCE, typedFormat)) {
-					REX::LogError("CreateSharedTexture(color) failed");
+					F4R_Upscaling::g_logger->LogError("CreateSharedTexture(color) failed");
 					xessColorTexture.reset();
 					fallbackNative("shared texture creation failed");
 					return;
@@ -353,7 +353,7 @@ namespace F4R_Upscaling
 			if (!xessMotionVectorTexture) {
 				xessMotionVectorTexture = std::make_unique<SharedTexture2D>();
 				if (!xess.CreateSharedTexture(xessMotionVectorTexture.get(), width, height, DXGI_FORMAT_R16G16_FLOAT, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS, DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R16G16_FLOAT)) {
-					REX::LogError("CreateSharedTexture(motionVector) failed");
+					F4R_Upscaling::g_logger->LogError("CreateSharedTexture(motionVector) failed");
 					xessMotionVectorTexture.reset();
 					fallbackNative("shared texture creation failed");
 					return;
@@ -363,7 +363,7 @@ namespace F4R_Upscaling
 			if (!xessDepthTexture) {
 				xessDepthTexture = std::make_unique<SharedTexture2D>();
 				if (!xess.CreateSharedTexture(xessDepthTexture.get(), width, height, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_FLOAT)) {
-					REX::LogError("CreateSharedTexture(depth) failed");
+					F4R_Upscaling::g_logger->LogError("CreateSharedTexture(depth) failed");
 					xessDepthTexture.reset();
 					fallbackNative("shared texture creation failed");
 					return;
@@ -377,7 +377,7 @@ namespace F4R_Upscaling
 				}
 				xessOutputTexture = std::make_unique<SharedTexture2D>();
 				if (!xess.CreateSharedTexture(xessOutputTexture.get(), width, height, backBufferFormat, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS, typedFormat, uavFormat)) {
-					REX::LogError("CreateSharedTexture(output) failed");
+					F4R_Upscaling::g_logger->LogError("CreateSharedTexture(output) failed");
 					xessOutputTexture.reset();
 					fallbackNative("shared texture creation failed");
 					return;
@@ -395,7 +395,7 @@ namespace F4R_Upscaling
 			QualityMode xessQualityMode = settings.qualityMode;
 			if (g_enbLoaded && xessQualityMode != QualityMode::Native) {
 				xessQualityMode = QualityMode::Native;
-				REX::LogInformation("ENB forces Native for XeSS");
+				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for XeSS");
 			}
 
 			const bool xessHdrInput = IsHDRColorFormat(typedFormat);
