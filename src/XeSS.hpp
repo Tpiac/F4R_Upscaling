@@ -8,8 +8,8 @@
 #include <array>
 #include <d3d11_4.h>
 #include <d3d12.h>
-#include <xess/xess.h>
-#include <xess/xess_d3d12.h>
+#include <xess.h>
+#include <xess_d3d12.h>
 
 namespace F4R_Upscaling
 {
