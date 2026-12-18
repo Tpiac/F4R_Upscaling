@@ -234,7 +234,7 @@ namespace F4R_Upscaling
 		xess_d3d12_init_params_t params{};
 		params.outputResolution = { a_width, a_height };
 		params.qualitySetting = quality;
-		params.initFlags = XESS_INIT_FLAG_NONE;
+		params.initFlags = XESS_INIT_FLAG_ENABLE_AUTOEXPOSURE;
 		params.creationNodeMask = 0;
 		params.visibleNodeMask = 0;
 		params.pTempBufferHeap = nullptr;

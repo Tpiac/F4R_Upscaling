@@ -674,8 +674,6 @@ namespace F4R_Upscaling
 		detail::MotionViewConstants mvConstants{};
 		mvConstants.renderExtentX = static_cast<float>(a_width);
 		mvConstants.renderExtentY = static_cast<float>(a_height);
-		mvConstants.outputExtentX = 0.0f;
-		mvConstants.outputExtentY = 0.0f;
 		ctx->UpdateSubresource(seamMvFixCB, 0, nullptr, &mvConstants, 0, 0);
 
 		ID3D11ShaderResourceView* mvSRVs[3] = { materialSRV, motionSRV, depthSRV };

@@ -25,6 +25,7 @@ namespace F4R_Upscaling
 			float depthPlanesZ;
 			float depthPlanesW;
 		};
+		static_assert(sizeof(DepthLinearizeConstants) % 16 == 0);
 
 		struct SeamInputConstants
 		{
@@ -33,6 +34,7 @@ namespace F4R_Upscaling
 			float paddingX;
 			float paddingY;
 		};
+		static_assert(sizeof(SeamInputConstants) % 16 == 0);
 
 		struct ColorSanitizeConstants
 		{
@@ -41,14 +43,16 @@ namespace F4R_Upscaling
 			float jitterX;
 			float jitterY;
 		};
+		static_assert(sizeof(ColorSanitizeConstants) % 16 == 0);
 
 		struct MotionViewConstants
 		{
 			float renderExtentX;
 			float renderExtentY;
-			float outputExtentX;
-			float outputExtentY;
+			float paddingX;
+			float paddingY;
 		};
+		static_assert(sizeof(MotionViewConstants) % 16 == 0);
 
 		struct ViewDepthConstants
 		{
@@ -61,6 +65,7 @@ namespace F4R_Upscaling
 			float inverseBufferWidth;
 			float inverseBufferHeight;
 		};
+		static_assert(sizeof(ViewDepthConstants) % 16 == 0);
 
 		struct NearestExtentConstants
 		{
@@ -69,6 +74,7 @@ namespace F4R_Upscaling
 			float paddingX;
 			float paddingY;
 		};
+		static_assert(sizeof(NearestExtentConstants) % 16 == 0);
 
 		struct ClipDepthMatrices
 		{
@@ -86,6 +92,7 @@ namespace F4R_Upscaling
 			std::uint32_t clipDepthEnabled;
 			float clipDepthPadding[3];
 		};
+		static_assert(sizeof(DepthResolveConstants) % 16 == 0);
 
 		void FillViewDepthConstants(ViewDepthConstants& a_out);
 
@@ -98,6 +105,7 @@ namespace F4R_Upscaling
 			float pad1;
 			float pad2;
 		};
+		static_assert(sizeof(RCASConstants) % 16 == 0);
 
 		struct EdgeClampConstants
 		{
@@ -106,6 +114,7 @@ namespace F4R_Upscaling
 			float jitterOffsetX;
 			float jitterOffsetY;
 		};
+		static_assert(sizeof(EdgeClampConstants) % 16 == 0);
 
 		inline constexpr std::array<std::string_view, 4> kDLSSPresetLetters{
 			"J", "K", "L", "M"
