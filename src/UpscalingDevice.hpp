@@ -36,15 +36,6 @@ namespace F4R_Upscaling
 		};
 		static_assert(sizeof(SeamInputConstants) % 16 == 0);
 
-		struct ColorSanitizeConstants
-		{
-			float activeExtentX;
-			float activeExtentY;
-			float jitterX;
-			float jitterY;
-		};
-		static_assert(sizeof(ColorSanitizeConstants) % 16 == 0);
-
 		struct MotionViewConstants
 		{
 			float renderExtentX;

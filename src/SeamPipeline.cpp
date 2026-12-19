@@ -13,7 +13,6 @@
 #include "Shaders/ChainTargetsNearestPS.hpp"
 #include "Shaders/DepthRefractionResolvePS.hpp"
 #include "Shaders/MVFix.hpp"
-#include "Shaders/FiniteColorRepairCS.hpp"
 #include "Shaders/SeamInputPackCS.hpp"
 #include "Shaders/FullscreenTriangleVS.hpp"
 #include "Shaders/EdgeClampUpscalePS.hpp"
@@ -351,12 +350,6 @@ namespace F4R_Upscaling
 		}
 		if (settings.method == Method::DLSS || settings.method == Method::XeSS) {
 			EnsureMotionVectorFixResources(a_device);
-			if (!sanitizeColorShader) {
-				sanitizeColorShader = detail::CreateComputeShaderFromBytecode(kFiniteColorRepair, kFiniteColorRepairSize, a_device);
-			}
-			if (!sanitizeColorCB) {
-				sanitizeColorCB = detail::CreateConstantBuffer(a_device, "sanitizeColorCB", sizeof(detail::ColorSanitizeConstants));
-			}
 			if (!seamMvFixCB) {
 				seamMvFixCB = detail::CreateConstantBuffer(a_device, "seamMvFixCB", sizeof(detail::MotionViewConstants));
 			}
@@ -617,7 +610,7 @@ namespace F4R_Upscaling
 		if (!rendererData || !ctx || a_width < 1 || a_height < 1) {
 			return false;
 		}
-		if (!sanitizeColorShader || !sanitizeColorCB || !mvFixShader || !seamMvFixCB || !seamViewDepthCB ||
+		if (!mvFixShader || !seamMvFixCB || !seamViewDepthCB ||
 			!seamColor || !seamColor->uav ||
 			!seamDepth || !seamDepth->uav ||
 			!seamMotion || !seamMotion->uav ||
@@ -630,22 +623,19 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		const std::uint32_t colorSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMain);
 		const std::uint32_t materialSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferAmbient);
 		const std::uint32_t motionSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
 		const std::uint32_t depthSlot = ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain);
-		if (colorSlot >= rendererData->renderTargets.size() ||
-			materialSlot >= rendererData->renderTargets.size() ||
+		if (materialSlot >= rendererData->renderTargets.size() ||
 			motionSlot >= rendererData->renderTargets.size() ||
 			depthSlot >= rendererData->depthStencilTargets.size()) {
 			return false;
 		}
 
-		auto* colorSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[colorSlot].srView);
 		auto* materialSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[materialSlot].srView);
 		auto* motionSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[motionSlot].srView);
 		auto* depthSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->depthStencilTargets[depthSlot].srViewDepth);
-		if (!colorSRV || !materialSRV || !motionSRV || !depthSRV) {
+		if (!materialSRV || !motionSRV || !depthSRV) {
 			return false;
 		}
 
@@ -654,22 +644,6 @@ namespace F4R_Upscaling
 		ctx->UpdateSubresource(seamViewDepthCB, 0, nullptr, &viewDepthConstants, 0, 0);
 
 		OutputMergerScope outputMerger(ctx);
-
-		detail::ColorSanitizeConstants sanitizeConstants{};
-		sanitizeConstants.activeExtentX = static_cast<float>(a_width);
-		sanitizeConstants.activeExtentY = static_cast<float>(a_height);
-		sanitizeConstants.jitterX = jitterX;
-		sanitizeConstants.jitterY = jitterY;
-		ctx->UpdateSubresource(sanitizeColorCB, 0, nullptr, &sanitizeConstants, 0, 0);
-
-		ID3D11ShaderResourceView* sanitizeSRVs[1] = { colorSRV };
-		ID3D11UnorderedAccessView* sanitizeUAVs[1] = { seamColor->uav };
-		ID3D11Buffer* sanitizeBuffers[2] = { sanitizeColorCB, seamViewDepthCB };
-		ctx->CSSetShaderResources(0, 1, sanitizeSRVs);
-		ctx->CSSetUnorderedAccessViews(0, 1, sanitizeUAVs, nullptr);
-		ctx->CSSetConstantBuffers(0, 2, sanitizeBuffers);
-		ctx->CSSetShader(sanitizeColorShader, nullptr, 0);
-		ctx->Dispatch((a_width + 7) / 8, (a_height + 7) / 8, 1);
 
 		detail::MotionViewConstants mvConstants{};
 		mvConstants.renderExtentX = static_cast<float>(a_width);
@@ -1327,8 +1301,6 @@ namespace F4R_Upscaling
 		SafeRelease(chainStencilSRV);
 		SafeRelease(seamPrepareShader);
 		SafeRelease(seamPrepareCB);
-		SafeRelease(sanitizeColorShader);
-		SafeRelease(sanitizeColorCB);
 		SafeRelease(seamMvFixCB);
 		SafeRelease(seamViewDepthCB);
 		SafeRelease(fullscreenTriangleVS);

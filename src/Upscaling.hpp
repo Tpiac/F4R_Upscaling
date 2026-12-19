@@ -142,8 +142,6 @@ namespace F4R_Upscaling
 		std::unique_ptr<Texture2D> edgeClampTexture;
 		ID3D11ComputeShader* seamPrepareShader = nullptr;
 		ID3D11Buffer* seamPrepareCB = nullptr;
-		ID3D11ComputeShader* sanitizeColorShader = nullptr;
-		ID3D11Buffer* sanitizeColorCB = nullptr;
 		ID3D11Buffer* seamMvFixCB = nullptr;
 		ID3D11Buffer* seamViewDepthCB = nullptr;
 		ID3D11VertexShader* fullscreenTriangleVS = nullptr;
