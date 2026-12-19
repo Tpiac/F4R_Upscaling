@@ -109,7 +109,7 @@ namespace F4R_Upscaling
 		}
 
 		loaded = true;
-		F4R_Upscaling::g_logger->LogInformation("libxess.dll loaded");
+		F4R_Upscaling::g_logger->LogInformation("XeSS: libxess.dll loaded");
 		return true;
 	}
 
@@ -253,6 +253,7 @@ namespace F4R_Upscaling
 			xessSetJitterScale(context, 1.0f, 1.0f);
 		}
 
+		F4R_Upscaling::g_logger->LogInformation("XeSS: feature ready");
 		initialized = true;
 		return true;
 	}

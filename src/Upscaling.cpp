@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -23,6 +24,17 @@ namespace F4R_Upscaling
 		constexpr float kCameraJumpDistance = 2000.0f;
 		constexpr float kHaltonPhaseCountBase = 8.0f;
 		constexpr float kXeSSHaltonPhaseCountBase = 16.0f;
+
+		[[nodiscard]] float RatioRoundTripExact(std::uint32_t a_snapExtent, std::uint32_t a_screenExtent, float a_ratio) noexcept
+		{
+			while (static_cast<std::uint32_t>(static_cast<float>(a_screenExtent) * a_ratio) < a_snapExtent) {
+				a_ratio = std::nextafter(a_ratio, std::numeric_limits<float>::infinity());
+			}
+			while (static_cast<std::uint32_t>(static_cast<float>(a_screenExtent) * a_ratio) > a_snapExtent) {
+				a_ratio = std::nextafter(a_ratio, 0.0f);
+			}
+			return a_ratio;
+		}
 
 		bool AllFinite(const std::array<__m128, 4>& a_matrix) noexcept
 		{
@@ -294,8 +306,10 @@ method = settings.method;
 			if (snapH < 1) {
 				snapH = 1;
 			}
-			const float widthRatio = static_cast<float>(snapW) / static_cast<float>(state.screenWidth);
-			const float heightRatio = static_cast<float>(snapH) / static_cast<float>(state.screenHeight);
+			float widthRatio = static_cast<float>(snapW) / static_cast<float>(state.screenWidth);
+			float heightRatio = static_cast<float>(snapH) / static_cast<float>(state.screenHeight);
+			widthRatio = RatioRoundTripExact(snapW, state.screenWidth, widthRatio);
+			heightRatio = RatioRoundTripExact(snapH, state.screenHeight, heightRatio);
 			RebuildScaledProxies(widthRatio, heightRatio);
 			rtMgr.SetDynamicResolutionState(widthRatio, heightRatio, widthRatio != 1.0f || heightRatio != 1.0f);
 		}

@@ -116,7 +116,7 @@ namespace F4R_Upscaling
 		setEntry("fQualityScale", FormatFloat(settings.qualityScale),
 			"; Quality mode resolution scales\n"
 			"; Ranging from 0.60 to 0.67");
-		setEntry("fBalancedScale", FormatFloat(settings.balancedScale), "; Ranging from 0.55 to 0.62");
+		setEntry("fBalancedScale", FormatFloat(settings.balancedScale), "; Ranging from 0.55 to 0.60");
 		setEntry("fPerformanceScale", FormatFloat(settings.performanceScale), "; Ranging from 0.50 to 0.55");
 		setEntry("fAnisotropicMipBias", FormatFloat(settings.anisotropicMipBias),
 			"; -0.0001 = default safety net to preserve samplers from being overridden\n"

@@ -22,7 +22,7 @@ namespace F4R_Upscaling
 		constexpr float kQualityScaleMin = 0.60f;
 		constexpr float kQualityScaleMax = 0.67f;
 		constexpr float kBalancedScaleMin = 0.55f;
-		constexpr float kBalancedScaleMax = 0.62f;
+		constexpr float kBalancedScaleMax = 0.60f;
 		constexpr float kPerformanceScaleMin = 0.50f;
 		constexpr float kPerformanceScaleMax = 0.55f;
 		constexpr float kMipBiasMin = -2.0f;

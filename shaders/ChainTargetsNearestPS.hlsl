@@ -22,16 +22,18 @@ struct PSOutput
 
 PSOutput main(VSOutput a_input)
 {
-	uint width;
-	uint height;
-	MotionSource.GetDimensions(width, height);
-	const uint2 source = min(
-		uint2(a_input.Position.xy * (SamplingExtent / float2(width, height))),
-		uint2(SamplingExtent) - 1);
+	uint sourceWidth;
+	uint sourceHeight;
+	MotionSource.GetDimensions(sourceWidth, sourceHeight);
+	const float2 sourceSize = float2(sourceWidth, sourceHeight);
+	const float2 uvToSource = SamplingExtent / sourceSize;
+	const uint2 lastTexel = uint2(SamplingExtent) - 1;
+
+	const uint2 sourceTexel = min(uint2(a_input.Position.xy * uvToSource), lastTexel);
 
 	PSOutput output;
-	output.Motion = MotionSource[source];
-	output.Material = MaterialSource[source];
-	output.Vats = VatsSource[source];
+	output.Motion = MotionSource[sourceTexel];
+	output.Material = MaterialSource[sourceTexel];
+	output.Vats = VatsSource[sourceTexel];
 	return output;
 }

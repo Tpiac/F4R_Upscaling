@@ -23,20 +23,20 @@ struct PSOutput
 
 PSOutput main(VSOutput a_input)
 {
-	uint width;
-	uint height;
-	DepthSource.GetDimensions(width, height);
-	const float2 allocation = float2(width, height);
-	const float2 sourceScale = SamplingExtent / allocation;
-	const float2 maxSourceUv = (SamplingExtent - 0.5) / allocation;
+	uint allocationWidth;
+	uint allocationHeight;
+	DepthSource.GetDimensions(allocationWidth, allocationHeight);
+	const float2 allocation = float2(allocationWidth, allocationHeight);
+	const float2 uvScale = SamplingExtent / allocation;
+	const float2 uvLimit = (SamplingExtent - 0.5) / allocation;
 
-	float2 uv = clamp(a_input.TexCoord * sourceScale, 0.0, maxSourceUv);
-	uv = clamp(uv - JitterUv, 0.0, maxSourceUv);
+	const float2 clampedUv = clamp(a_input.TexCoord * uvScale, 0.0, uvLimit);
+	const float2 jitterFreeUv = clamp(clampedUv - JitterUv, 0.0, uvLimit);
 
-	float depth = DepthSource.SampleLevel(LinearClamp, uv, 0);
+	const float depth = DepthSource.SampleLevel(LinearClamp, jitterFreeUv, 0);
 
 	PSOutput output;
-	output.Refraction = RefractionSource.SampleLevel(LinearClamp, uv, 0);
+	output.Refraction = RefractionSource.SampleLevel(LinearClamp, jitterFreeUv, 0);
 	output.Depth = depth;
 	return output;
 }

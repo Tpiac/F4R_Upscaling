@@ -147,7 +147,7 @@ namespace F4R_Upscaling
 		ID3D11VertexShader* fullscreenTriangleVS = nullptr;
 		ID3D11PixelShader* depthRefractionShader = nullptr;
 		ID3D11PixelShader* aboveWaterStencilShader = nullptr;
-		ID3D11PixelShader* chainInputsShader = nullptr;
+		ID3D11PixelShader* chainTargetsShader = nullptr;
 		ID3D11PixelShader* edgeClampShader = nullptr;
 		ID3D11Buffer* seamResolveCB = nullptr;
 		ID3D11Buffer* seamNearestCB = nullptr;
@@ -319,6 +319,14 @@ namespace F4R_Upscaling
 	private:
 		bool CopyToMainRenderTarget(ID3D11Resource* a_source);
 		void RestoreHBAOState();
+		void ResolveDepthRefraction(std::uint32_t a_width, std::uint32_t a_height,
+			RE::BSGraphics::DepthStencilTarget& a_depthTarget,
+			RE::BSGraphics::RenderTarget& a_refractionTarget);
+		void WriteAboveWaterStencil(RE::BSGraphics::DepthStencilTarget& a_depthTarget);
+		void ResolveMotionAndMasks(std::uint32_t a_width, std::uint32_t a_height,
+			RE::BSGraphics::RenderTarget& a_motionTarget,
+			RE::BSGraphics::RenderTarget& a_materialTarget,
+			std::uint32_t a_vatsSlot);
 		void ApplyScaledTargetMetadata(bool a_takeSnapshot);
 		void ApplyExtentOverride(bool a_takeMetadataSnapshot);
 		void SwapBoundSRVsToProxy(ID3D11DeviceContext* a_ctx);

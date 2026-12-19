@@ -226,8 +226,8 @@ enum class QualityMode : std::int32_t
 		float anisotropicMipBias = -0.0001f;
 		QualityMode qualityMode = QualityMode::Native;
 
-		float qualityScale = 0.648f;
-		float balancedScale = 0.59f;
+		float qualityScale = 0.667f;
+		float balancedScale = 0.588f;
 		float performanceScale = 0.5f;
 
 		bool enableReflex = false;

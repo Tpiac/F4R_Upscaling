@@ -15,11 +15,14 @@ struct UpscaleVSOut
 
 float4 main(UpscaleVSOut a_input) : SV_TARGET
 {
-	uint width;
-	uint height;
-	ChainColor.GetDimensions(width, height);
-	const float2 allocationSize = float2(width, height);
-	const float2 extentScale = ActiveExtent / allocationSize;
-	const float2 maxSampleUv = (ActiveExtent - 0.5f) / allocationSize;
-	return ChainColor.SampleLevel(LinearClamp, min(a_input.TexCoord * extentScale, maxSampleUv), 0.0f);
+	uint allocationWidth;
+	uint allocationHeight;
+	ChainColor.GetDimensions(allocationWidth, allocationHeight);
+	const float2 allocation = float2(allocationWidth, allocationHeight);
+	const float2 uvScale = ActiveExtent / allocation;
+	const float2 uvLimit = (ActiveExtent - 0.5f) / allocation;
+
+	const float2 scaledUv = a_input.TexCoord * uvScale;
+	const float2 clampedUv = min(scaledUv, uvLimit);
+	return ChainColor.SampleLevel(LinearClamp, clampedUv, 0.0f);
 }

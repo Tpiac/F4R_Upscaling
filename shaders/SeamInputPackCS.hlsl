@@ -13,14 +13,14 @@ RWTexture2D<float> TransparencyOutput : register(u1);
 RWTexture2D<float2> PreparedMotion : register(u2);
 RWTexture2D<float> PreparedDepth : register(u3);
 
-static const uint kExponentMask = 0x7F800000;
+static const uint kNonFiniteExponent = 0x7F800000;
 static const float kMaterialClassScale = 255.0;
 static const uint kWaterMaterialClassFirst = 2;
 static const uint kWaterMaterialClassLast = 3;
 
 bool IsFiniteColor(float4 a_color)
 {
-	return all((asuint(a_color) & kExponentMask) != kExponentMask);
+	return all((asuint(a_color) & kNonFiniteExponent) != kNonFiniteExponent);
 }
 
 bool IsWaterMaterial(float a_alpha)
@@ -31,25 +31,27 @@ bool IsWaterMaterial(float a_alpha)
 
 float4 RepairNonFiniteColor(int2 a_coord, uint2 a_extent)
 {
-	const int2 maxCoord = int2(a_extent) - 1;
-	float4 sum = 0.0;
-	float count = 0.0;
-	[loop] for (int radius = 1; radius <= 16 && count == 0.0; radius *= 2)
+	const int2 lastTexel = int2(a_extent) - 1;
+	float4 accumulatedColor = 0.0;
+	float finiteCount = 0.0;
+	[loop] for (int ringStep = 1; ringStep <= 16 && finiteCount == 0.0; ringStep *= 2)
 	{
-		[unroll] for (int tap = 0; tap < 4; ++tap)
+		[unroll] for (int ringTap = 0; ringTap < 4; ++ringTap)
 		{
-			const int2 offset = int2(
-				(tap & 1) ? 0 : (tap == 0 ? -radius : radius),
-				(tap & 1) ? (tap == 1 ? -radius : radius) : 0);
-			const float4 neighbor = ColorSource[clamp(a_coord + offset, 0, maxCoord)];
-			if (IsFiniteColor(neighbor))
+			const int axis = ringTap & 1;
+			const int direction = ringTap < 2 ? -1 : 1;
+			const int2 tapOffset = axis == 0
+				? int2(direction * ringStep, 0)
+				: int2(0, direction * ringStep);
+			const float4 tapColor = ColorSource[clamp(a_coord + tapOffset, 0, lastTexel)];
+			if (IsFiniteColor(tapColor))
 			{
-				sum += neighbor;
-				count += 1.0;
+				accumulatedColor += tapColor;
+				finiteCount += 1.0;
 			}
 		}
 	}
-	return count > 0.0 ? sum / count : 0.0;
+	return finiteCount > 0.0 ? accumulatedColor / finiteCount : 0.0;
 }
 
 [numthreads(8, 8, 1)]
