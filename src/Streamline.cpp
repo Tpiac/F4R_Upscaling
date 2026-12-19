@@ -17,6 +17,8 @@ namespace F4R_Upscaling
 
 	namespace
 	{
+		constexpr std::uint32_t kNvidiaVendorId = 0x10DE;
+
 		void BridgeStreamlineLog(sl::LogType a_type, const char* a_msg)
 		{
 			switch (a_type) {
@@ -146,7 +148,7 @@ namespace F4R_Upscaling
 		adapterInfo.vkPhysicalDevice = nullptr;
 
 		featureReflex = false;
-		nvidiaAdapter = desc.VendorId == 0x10DE;
+		nvidiaAdapter = desc.VendorId == kNvidiaVendorId;
 		if (nvidiaAdapter && slSetFeatureLoaded) {
 			sl::Result res = slSetFeatureLoaded(sl::kFeatureReflex, true);
 			if (res != sl::Result::eOk) {

@@ -29,20 +29,22 @@ namespace F4R_Upscaling
 		constexpr float kMipBiasMax = 0.0f;
 		constexpr float kReflexFPSLimitMin = 20.0f;
 		constexpr float kReflexFPSLimitMax = 240.0f;
+		constexpr std::size_t kFxaaEffectIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SHADER_FXAA);
 	}
 
 	void Upscaling::LoadSettings()
 	{
 		auto& config = Config::GetSingleton();
 
-const auto rawMethod = config.GetInt("Settings", "iMethod", static_cast<std::int32_t>(settings.method));
-	if constexpr (kSoleBackend != Method::Off) {
-		settings.method = kSoleBackend;
-	} else {
-		if (rawMethod >= static_cast<std::int32_t>(Method::Off) && rawMethod <= static_cast<std::int32_t>(Method::XeSS)) {
-			settings.method = static_cast<Method>(rawMethod);
+		if constexpr (kSoleBackend != Method::Off) {
+			settings.method = kSoleBackend;
 		}
-	}
+		else {
+			const auto rawMethod = config.GetInt("Settings", "iMethod", static_cast<std::int32_t>(settings.method));
+			if (rawMethod >= static_cast<std::int32_t>(Method::Off) && rawMethod <= static_cast<std::int32_t>(Method::XeSS)) {
+				settings.method = static_cast<Method>(rawMethod);
+			}
+		}
 
 		settings.sharpness = std::clamp(config.GetFloat("Settings", "fSharpness", settings.sharpness), kSharpnessMin, kSharpnessMax);
 		const auto rawQuality = config.GetInt("Settings", "iQualityMode", static_cast<std::int32_t>(settings.qualityMode));
@@ -303,20 +305,20 @@ const float mipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBia
 	void Upscaling::UpdateGameSettings()
 	{
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		if (imageSpaceManager && imageSpaceManager->effectList.size() > 0x11 && imageSpaceManager->effectList[0x11]) {
+		if (imageSpaceManager && imageSpaceManager->effectList.size() > kFxaaEffectIndex && imageSpaceManager->effectList[kFxaaEffectIndex]) {
 			if (upsclEnabled) {
 				if (!fxaaStateSaved) {
-					fxaaOriginalActive = imageSpaceManager->effectList[0x11]->isActive;
+					fxaaOriginalActive = imageSpaceManager->effectList[kFxaaEffectIndex]->isActive;
 					fxaaStateSaved = true;
 				}
-				imageSpaceManager->effectList[0x11]->isActive = false;
+				imageSpaceManager->effectList[kFxaaEffectIndex]->isActive = false;
 			}
 		}
 	}
 
 	bool Upscaling::IsStartupGuardPassed() const noexcept
 	{
-		return startupFrameGuard >= 5;
+		return startupFrameGuard >= kStartupGuardFrames;
 	}
 
 	bool Upscaling::OwnsFrameState() const noexcept
@@ -340,8 +342,8 @@ const float mipBias = std::clamp(config.GetFloat("Settings", "fAnisotropicMipBia
 	void Upscaling::RestoreAASettings()
 	{
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		if (fxaaStateSaved && imageSpaceManager && imageSpaceManager->effectList.size() > 0x11 && imageSpaceManager->effectList[0x11]) {
-			imageSpaceManager->effectList[0x11]->isActive = fxaaOriginalActive;
+		if (fxaaStateSaved && imageSpaceManager && imageSpaceManager->effectList.size() > kFxaaEffectIndex && imageSpaceManager->effectList[kFxaaEffectIndex]) {
+			imageSpaceManager->effectList[kFxaaEffectIndex]->isActive = fxaaOriginalActive;
 			fxaaStateSaved = false;
 		}
 	}

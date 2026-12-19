@@ -1,7 +1,7 @@
 cbuffer EdgeClampConstants : register(b0)
 {
 	float2 ActiveExtent;
-	float2 JitterOffset;
+	float2 Padding;
 };
 
 Texture2D<float4> ChainColor : register(t0);

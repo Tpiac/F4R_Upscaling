@@ -50,7 +50,7 @@ namespace F4R_Upscaling
 		{
 			bool hooked = false;
 			auto addr = ResolveAddr(REL::Id<>{ 728427 }, 0x3D9, REL::Id<>{ 0x235FF2 }, -0x1F60 + 0x3EE);
-			if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
+			if (*reinterpret_cast<std::uint8_t*>(addr) == kCallOpcode) {
 				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SSLR_SetRayStart));
 				g_originalSSLR_SetCurrentRenderTarget = reinterpret_cast<SSLR_SetCurrentRenderTargetFunc*>(result);
 				hooked = result != 0;
@@ -64,7 +64,7 @@ namespace F4R_Upscaling
 		{
 			bool hooked = false;
 			auto addr = ResolveAddr(REL::Id<>{ 728427 }, 0x5FB, REL::Id<>{ 0x235FF2 }, -0x1F60 + 0x60E);
-			if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
+			if (*reinterpret_cast<std::uint8_t*>(addr) == kCallOpcode) {
 				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SSLR_AcquireBlurH));
 				g_originalSSLR_AcquireRenderTarget = reinterpret_cast<SSLR_AcquireRenderTargetFunc*>(result);
 				hooked = result != 0;
@@ -78,7 +78,7 @@ namespace F4R_Upscaling
 		{
 			bool hooked = false;
 			auto addr = ResolveAddr(REL::Id<>{ 728427 }, 0x6BA, REL::Id<>{ 0x235FF2 }, -0x1F60 + 0x6C3);
-			if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
+			if (*reinterpret_cast<std::uint8_t*>(addr) == kCallOpcode) {
 				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SSLR_ReleaseBlurH));
 				g_originalSSLR_ReleaseRenderTarget = reinterpret_cast<SSLR_ReleaseRenderTargetFunc*>(result);
 				hooked = result != 0;

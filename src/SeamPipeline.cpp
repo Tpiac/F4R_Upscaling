@@ -233,6 +233,23 @@ namespace
 			   copyDesc.Format == sourceDesc.Format &&
 			   copyView.Format == sourceView.Format;
 	}
+
+	void CopyExtentRegion(
+		ID3D11DeviceContext* a_context,
+		ID3D11Resource* a_destination,
+		ID3D11Resource* a_source,
+		std::uint32_t a_width,
+		std::uint32_t a_height)
+	{
+		constexpr std::uint32_t kEdgeTapMargin = 1;
+		D3D11_TEXTURE2D_DESC sourceDesc{};
+		static_cast<ID3D11Texture2D*>(a_source)->GetDesc(&sourceDesc);
+		D3D11_BOX box{};
+		box.right = std::min(a_width + kEdgeTapMargin, sourceDesc.Width);
+		box.bottom = std::min(a_height + kEdgeTapMargin, sourceDesc.Height);
+		box.back = 1;
+		a_context->CopySubresourceRegion(a_destination, 0, 0, 0, 0, a_source, 0, &box);
+	}
 }
 
 namespace F4R_Upscaling
@@ -590,7 +607,7 @@ namespace F4R_Upscaling
 		ctx->CSSetUnorderedAccessViews(0, 4, uavs, nullptr);
 		ctx->CSSetConstantBuffers(0, 1, &seamPrepareCB);
 		ctx->CSSetShader(seamPrepareShader, nullptr, 0);
-		ctx->Dispatch((a_width + 7) / 8, (a_height + 7) / 8, 1);
+		ctx->Dispatch((a_width + kDispatchGroupSize - 1) / kDispatchGroupSize, (a_height + kDispatchGroupSize - 1) / kDispatchGroupSize, 1);
 
 		ID3D11ShaderResourceView* nullSRVs[4] = {};
 		ID3D11UnorderedAccessView* nullUAVs[4] = {};
@@ -614,7 +631,7 @@ namespace F4R_Upscaling
 			!seamColor || !seamColor->uav ||
 			!seamDepth || !seamDepth->uav ||
 			!seamMotion || !seamMotion->uav ||
-			!seamTransparency || !seamTransparency->uav) {
+			!seamTransparency) {
 			static bool missingLogged = false;
 			if (!missingLogged) {
 				missingLogged = true;
@@ -623,19 +640,16 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		const std::uint32_t materialSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferAmbient);
 		const std::uint32_t motionSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
 		const std::uint32_t depthSlot = ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain);
-		if (materialSlot >= rendererData->renderTargets.size() ||
-			motionSlot >= rendererData->renderTargets.size() ||
+		if (motionSlot >= rendererData->renderTargets.size() ||
 			depthSlot >= rendererData->depthStencilTargets.size()) {
 			return false;
 		}
 
-		auto* materialSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[materialSlot].srView);
 		auto* motionSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[motionSlot].srView);
 		auto* depthSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->depthStencilTargets[depthSlot].srViewDepth);
-		if (!materialSRV || !motionSRV || !depthSRV) {
+		if (!motionSRV || !depthSRV) {
 			return false;
 		}
 
@@ -650,14 +664,14 @@ namespace F4R_Upscaling
 		mvConstants.renderExtentY = static_cast<float>(a_height);
 		ctx->UpdateSubresource(seamMvFixCB, 0, nullptr, &mvConstants, 0, 0);
 
-		ID3D11ShaderResourceView* mvSRVs[3] = { materialSRV, motionSRV, depthSRV };
-		ID3D11UnorderedAccessView* mvUAVs[3] = { seamTransparency->uav, seamMotion->uav, seamDepth->uav };
+		ID3D11ShaderResourceView* mvSRVs[2] = { motionSRV, depthSRV };
+		ID3D11UnorderedAccessView* mvUAVs[1] = { seamMotion->uav };
 		ID3D11Buffer* mvBuffers[2] = { seamMvFixCB, seamViewDepthCB };
-		ctx->CSSetShaderResources(0, 3, mvSRVs);
-		ctx->CSSetUnorderedAccessViews(0, 3, mvUAVs, nullptr);
+		ctx->CSSetShaderResources(1, 2, mvSRVs);
+		ctx->CSSetUnorderedAccessViews(1, 1, mvUAVs, nullptr);
 		ctx->CSSetConstantBuffers(0, 2, mvBuffers);
 		ctx->CSSetShader(mvFixShader, nullptr, 0);
-		ctx->Dispatch((a_width + 7) / 8, (a_height + 7) / 8, 1);
+		ctx->Dispatch((a_width + kDispatchGroupSize - 1) / kDispatchGroupSize, (a_height + kDispatchGroupSize - 1) / kDispatchGroupSize, 1);
 
 		ID3D11ShaderResourceView* nullSRVs[3] = {};
 		ID3D11UnorderedAccessView* nullUAVs[3] = {};
@@ -739,12 +753,6 @@ namespace F4R_Upscaling
 		resolveConstants.samplingExtentY = static_cast<float>(a_height);
 		resolveConstants.jitterUvX = state->screenWidth > 0 ? jitterX / static_cast<float>(state->screenWidth) : 0.0f;
 		resolveConstants.jitterUvY = state->screenHeight > 0 ? jitterY / static_cast<float>(state->screenHeight) : 0.0f;
-		detail::ClipDepthMatrices repair{};
-		const bool repairAvailable = detail::GetClipDepthMatrices(repair);
-		resolveConstants.clipDepthEnabled = 0;
-		if (repairAvailable) {
-			resolveConstants.clipDepth = repair;
-		}
 		ctx->UpdateSubresource(seamResolveCB, 0, nullptr, &resolveConstants, 0, 0);
 		ctx->PSSetConstantBuffers(0, 1, &seamResolveCB);
 
@@ -761,14 +769,8 @@ namespace F4R_Upscaling
 			if (copiesAvailable && targetsAvailable) {
 				ctx->CopyResource(chainDepthCopy->resource, reinterpret_cast<ID3D11Resource*>(depthTarget.texture));
 
-				D3D11_TEXTURE2D_DESC refractionDesc{};
-				reinterpret_cast<ID3D11Texture2D*>(refractionTarget.texture)->GetDesc(&refractionDesc);
-				D3D11_BOX refractionBox{};
-				refractionBox.right = std::min(a_width + 1, refractionDesc.Width);
-				refractionBox.bottom = std::min(a_height + 1, refractionDesc.Height);
-				refractionBox.back = 1;
-				ctx->CopySubresourceRegion(chainRefractionCopy->resource, 0, 0, 0, 0,
-					reinterpret_cast<ID3D11Resource*>(refractionTarget.texture), 0, &refractionBox);
+				CopyExtentRegion(ctx, chainRefractionCopy->resource,
+					reinterpret_cast<ID3D11Resource*>(refractionTarget.texture), a_width, a_height);
 
 				ID3D11RenderTargetView* rtvs[1] = { reinterpret_cast<ID3D11RenderTargetView*>(refractionTarget.rtView) };
 				ctx->OMSetRenderTargets(1, rtvs, reinterpret_cast<ID3D11DepthStencilView*>(depthTarget.dsView[0]));
@@ -806,7 +808,6 @@ namespace F4R_Upscaling
 					ctx->PSSetShaderResources(0, 1, &chainStencilSRV);
 					ctx->PSSetShader(aboveWaterStencilShader, nullptr, 0);
 					ctx->Draw(3, 0);
-					ctx->OMSetDepthStencilState(seamDepthWriteState, 0);
 				}
 			}
 		}
@@ -823,23 +824,10 @@ namespace F4R_Upscaling
 			const bool copiesAvailable = chainMotionCopy && chainMotionCopy->srv && chainMaterialCopy && chainMaterialCopy->srv;
 			const bool targetsAvailable = motionTarget.texture && motionTarget.rtView && materialTarget.texture && materialTarget.rtView;
 			if (copiesAvailable && targetsAvailable) {
-				D3D11_TEXTURE2D_DESC motionDesc{};
-				reinterpret_cast<ID3D11Texture2D*>(motionTarget.texture)->GetDesc(&motionDesc);
-				D3D11_BOX motionBox{};
-				motionBox.right = std::min(a_width + 1, motionDesc.Width);
-				motionBox.bottom = std::min(a_height + 1, motionDesc.Height);
-				motionBox.back = 1;
-				ctx->CopySubresourceRegion(chainMotionCopy->resource, 0, 0, 0, 0,
-					reinterpret_cast<ID3D11Resource*>(motionTarget.texture), 0, &motionBox);
-
-				D3D11_TEXTURE2D_DESC materialDesc{};
-				reinterpret_cast<ID3D11Texture2D*>(materialTarget.texture)->GetDesc(&materialDesc);
-				D3D11_BOX materialBox{};
-				materialBox.right = std::min(a_width + 1, materialDesc.Width);
-				materialBox.bottom = std::min(a_height + 1, materialDesc.Height);
-				materialBox.back = 1;
-				ctx->CopySubresourceRegion(chainMaterialCopy->resource, 0, 0, 0, 0,
-					reinterpret_cast<ID3D11Resource*>(materialTarget.texture), 0, &materialBox);
+				CopyExtentRegion(ctx, chainMotionCopy->resource,
+					reinterpret_cast<ID3D11Resource*>(motionTarget.texture), a_width, a_height);
+				CopyExtentRegion(ctx, chainMaterialCopy->resource,
+					reinterpret_cast<ID3D11Resource*>(materialTarget.texture), a_width, a_height);
 
 				ID3D11RenderTargetView* rtvs[3] = {
 					reinterpret_cast<ID3D11RenderTargetView*>(motionTarget.rtView),
@@ -975,8 +963,8 @@ namespace F4R_Upscaling
 		detail::EdgeClampConstants constants{};
 		constants.activeExtentX = static_cast<float>(a_renderWidth);
 		constants.activeExtentY = static_cast<float>(a_renderHeight);
-		constants.jitterOffsetX = 0.0f;
-		constants.jitterOffsetY = 0.0f;
+		constants.paddingX = 0.0f;
+		constants.paddingY = 0.0f;
 		ctx->UpdateSubresource(edgeClampCB, 0, nullptr, &constants, 0, 0);
 
 		{
@@ -1006,11 +994,8 @@ namespace F4R_Upscaling
 		return CopyToMainRenderTarget(edgeClampTexture->resource);
 	}
 
-	bool Upscaling::RunSeamForRange(bool a_fullRange)
+	bool Upscaling::RunSeamForRange()
 	{
-		if (!a_fullRange) {
-			return false;
-		}
 		auto* state = RE::BSGraphics::State::GetSingleton();
 		auto* rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
@@ -1115,14 +1100,16 @@ namespace F4R_Upscaling
 #if F4R_HAS_FSR3
 		if (settings.method == Method::FSR3) {
 			if (!fidelityFX || !seamColor || !seamColor->resource ||
+				!seamDepth || !seamDepth->resource ||
+				!seamMotion || !seamMotion->resource ||
 				!fsrOutputTexture || !fsrOutputTexture->resource) {
 				return recoverSpatialOrFail();
 			}
 			providerOutput = fidelityFX->Apply(
 				seamColor->resource,
 				fsrOutputTexture->resource,
-				seamDepth ? seamDepth->resource : nullptr,
-				seamMotion ? seamMotion->resource : nullptr,
+				seamDepth->resource,
+				seamMotion->resource,
 				jitterX, jitterY, renderW, renderH);
 			if (!providerOutput) {
 				return recoverSpatialOrFail();
@@ -1169,7 +1156,7 @@ namespace F4R_Upscaling
 			D3D11_TEXTURE2D_DESC sharpenDesc{};
 			seamSharpenTexture->resource->GetDesc(&sharpenDesc);
 			detail::RunComputePass(ctx, rcasShader, rcasCB, &providerOutputView, 1, seamSharpenTexture->uav,
-				(sharpenDesc.Width + 7) / 8, (sharpenDesc.Height + 7) / 8);
+				(sharpenDesc.Width + kDispatchGroupSize - 1) / kDispatchGroupSize, (sharpenDesc.Height + kDispatchGroupSize - 1) / kDispatchGroupSize);
 			publicationOutput = seamSharpenTexture->resource;
 		}
 

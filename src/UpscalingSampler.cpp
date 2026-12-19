@@ -9,7 +9,7 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		for (int i = 0; i < 320; i++) {
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
 			if (originalSamplerStates[i] != a_states->a[i]) {
 				if (originalSamplerStates[i]) {
 					originalSamplerStates[i]->Release();
@@ -31,7 +31,7 @@ namespace F4R_Upscaling
 	{
 		auto* device = GetRenderer();
 
-		for (int i = 0; i < 320; i++) {
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
 			if (biasedSamplerStates[i]) {
 				biasedSamplerStates[i]->Release();
 				biasedSamplerStates[i] = nullptr;
@@ -66,7 +66,7 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		for (int i = 0; i < 320; i++) {
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
 			if (biasedSamplerStates[i]) {
 				samplerStates->a[i] = biasedSamplerStates[i];
 			}
@@ -84,7 +84,7 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		for (int i = 0; i < 320; i++) {
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
 			samplerStates->a[i] = originalSamplerStates[i];
 		}
 	}

@@ -34,7 +34,7 @@ namespace
 
 	bool CallsInto(std::uintptr_t a_callSite, std::uintptr_t a_target)
 	{
-		if (*reinterpret_cast<const std::uint8_t*>(a_callSite) != 0xE8) {
+		if (*reinterpret_cast<const std::uint8_t*>(a_callSite) != kCallOpcode) {
 			return false;
 		}
 		const auto displacement = *reinterpret_cast<const std::int32_t*>(a_callSite + 1);

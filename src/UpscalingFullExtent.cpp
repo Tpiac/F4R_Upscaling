@@ -114,11 +114,11 @@ namespace F4R_Upscaling
 				constants.depthPlanesW = cameraFar * cameraNear;
 				ctx->UpdateSubresource(linearDepthCB, 0, nullptr, &constants, 0, 0);
 				detail::RunComputePass(ctx, linearDepthShader, linearDepthCB, srvs, 1, linearDepthUAV,
-					(linearScreenW + 7) / 8, (linearScreenH + 7) / 8);
+					(linearScreenW + kDispatchGroupSize - 1) / kDispatchGroupSize, (linearScreenH + kDispatchGroupSize - 1) / kDispatchGroupSize);
 			}
 
 			detail::RunComputePass(ctx, fullExtentDepthShader, nullptr, srvs, 1, fullExtentDepthTexture->uav,
-				(renderW + 7) / 8, (renderH + 7) / 8);
+				(renderW + kDispatchGroupSize - 1) / kDispatchGroupSize, (renderH + kDispatchGroupSize - 1) / kDispatchGroupSize);
 
 			ID3D11RenderTargetView* prevTargets[1] = { prevRTV };
 			ctx->OMSetRenderTargets(1, prevTargets, prevDSV);

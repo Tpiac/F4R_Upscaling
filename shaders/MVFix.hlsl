@@ -13,6 +13,12 @@ Texture2D<float2> MotionInput : register(t1);
 Texture2D<float> DepthInput : register(t2);
 RWTexture2D<float2> MotionOutput : register(u1);
 
+static const float kFarBlendStart = 80.0;
+static const float kFarBlendEnd = 250.0;
+static const float kNearSampleDistanceScale = 0.0005;
+static const float kFarSampleDistanceScale = 0.0004;
+static const float kFarSampleWeight = 0.45;
+
 float ViewDistanceFromDepth(float a_depth)
 {
 	return DepthPlanes.w / (-a_depth * DepthPlanes.z + DepthPlanes.x);
@@ -27,7 +33,7 @@ void main(uint3 a_threadId : SV_DispatchThreadID)
 	float depth = DepthInput[a_threadId.xy];
 	float2 motion = MotionInput[a_threadId.xy];
 	float centerDistance = ViewDistanceFromDepth(depth);
-	float farBlend = smoothstep(80.0, 250.0, centerDistance);
+	float farBlend = smoothstep(kFarBlendStart, kFarBlendEnd, centerDistance);
 
 	if (farBlend > 0.0)
 	{
@@ -49,7 +55,7 @@ void main(uint3 a_threadId : SV_DispatchThreadID)
 				float neighborDistance = ViewDistanceFromDepth(DepthInput[samplePosition]);
 				if (neighborDistance < centerDistance * nearThreshold)
 				{
-					float weight = 1.0 / (neighborDistance * neighborDistance * 0.0005 + 1.0);
+					float weight = 1.0 / (neighborDistance * neighborDistance * kNearSampleDistanceScale + 1.0);
 					float2 neighborMotion = MotionInput[samplePosition];
 					accumulatedMotion += neighborMotion * weight;
 					accumulatedWeight += weight;
@@ -71,9 +77,9 @@ void main(uint3 a_threadId : SV_DispatchThreadID)
 					float neighborDistance = ViewDistanceFromDepth(DepthInput[samplePosition]);
 					if (neighborDistance < centerDistance * farThreshold)
 					{
-						float weight = 1.0 / (neighborDistance * neighborDistance * 0.0004 + 1.0);
+						float weight = 1.0 / (neighborDistance * neighborDistance * kFarSampleDistanceScale + 1.0);
 						float2 neighborMotion = MotionInput[samplePosition];
-						weight *= 0.45;
+						weight *= kFarSampleWeight;
 						accumulatedMotion += neighborMotion * weight;
 						accumulatedWeight += weight;
 					}

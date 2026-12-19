@@ -51,10 +51,6 @@ namespace F4R_Upscaling
 			float cameraNear;
 			float cameraFarMinusNear;
 			float cameraFarTimesNear;
-			float bufferWidth;
-			float bufferHeight;
-			float inverseBufferWidth;
-			float inverseBufferHeight;
 		};
 		static_assert(sizeof(ViewDepthConstants) % 16 == 0);
 
@@ -67,27 +63,16 @@ namespace F4R_Upscaling
 		};
 		static_assert(sizeof(NearestExtentConstants) % 16 == 0);
 
-		struct ClipDepthMatrices
-		{
-			std::array<float, 16> firstPersonProjInverse{};
-			std::array<float, 16> cameraProjection{};
-		};
-
 		struct DepthResolveConstants
 		{
 			float samplingExtentX;
 			float samplingExtentY;
 			float jitterUvX;
 			float jitterUvY;
-			ClipDepthMatrices clipDepth;
-			std::uint32_t clipDepthEnabled;
-			float clipDepthPadding[3];
 		};
 		static_assert(sizeof(DepthResolveConstants) % 16 == 0);
 
 		void FillViewDepthConstants(ViewDepthConstants& a_out);
-
-		bool GetClipDepthMatrices(ClipDepthMatrices& a_out);
 
 		struct RCASConstants
 		{
@@ -102,8 +87,8 @@ namespace F4R_Upscaling
 		{
 			float activeExtentX;
 			float activeExtentY;
-			float jitterOffsetX;
-			float jitterOffsetY;
+			float paddingX;
+			float paddingY;
 		};
 		static_assert(sizeof(EdgeClampConstants) % 16 == 0);
 

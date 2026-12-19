@@ -149,66 +149,11 @@ namespace F4R_Upscaling
 		FfxResource outputResource;
 		WrapDX11TextureAsFfxResource(outputResource, outputTexture, FFX_RESOURCE_STATE_UNORDERED_ACCESS);
 
-		FfxResource providerDepth = {};
-		if (depthResource) {
-			WrapDX11TextureAsFfxResource(providerDepth, depthResource);
-		}
-		else {
-			auto* depthTexture = reinterpret_cast<ID3D11Resource*>(rendererData->depthStencilTargets[ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain)].texture);
-			if (depthTexture) {
-				WrapDX11TextureAsFfxResource(providerDepth, depthTexture);
-				if (providerDepth.description.format == FFX_SURFACE_FORMAT_R32_UINT) {
-					providerDepth.description.format = FFX_SURFACE_FORMAT_R32_FLOAT;
-				}
-			}
-			else {
-				auto* depthSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->depthStencilTargets[ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain)].srViewDepth);
-				if (depthSRV) {
-					ID3D11Resource* depthRes = nullptr;
-					depthSRV->GetResource(&depthRes);
-					if (depthRes) {
-						WrapDX11TextureAsFfxResource(providerDepth, depthRes);
-						if (providerDepth.description.format == FFX_SURFACE_FORMAT_R32_UINT) {
-							providerDepth.description.format = FFX_SURFACE_FORMAT_R32_FLOAT;
-						}
-						SafeRelease(depthRes);
-					}
-				}
-				if (!providerDepth.resource) {
-					std::memset(&providerDepth, 0, sizeof(FfxResource));
-					providerDepth.description.type = FFX_RESOURCE_TYPE_TEXTURE2D;
-					providerDepth.description.usage = static_cast<FfxResourceUsage>(FFX_RESOURCE_STATE_PIXEL_COMPUTE_READ);
-				}
-			}
-		}
+		FfxResource providerDepth;
+		WrapDX11TextureAsFfxResource(providerDepth, depthResource);
 
-		FfxResource providerMotionVectors = {};
-		if (motionVectorResource) {
-			WrapDX11TextureAsFfxResource(providerMotionVectors, motionVectorResource);
-		}
-		else {
-			const std::uint32_t motionVectorSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
-			auto* mvTexture = reinterpret_cast<ID3D11Resource*>(rendererData->renderTargets[motionVectorSlot].texture);
-			if (mvTexture) {
-				WrapDX11TextureAsFfxResource(providerMotionVectors, mvTexture);
-			}
-			else {
-				auto* mvSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[motionVectorSlot].srView);
-				if (mvSRV) {
-					ID3D11Resource* mvRes = nullptr;
-					mvSRV->GetResource(&mvRes);
-					if (mvRes) {
-						WrapDX11TextureAsFfxResource(providerMotionVectors, mvRes);
-						SafeRelease(mvRes);
-					}
-				}
-				if (!providerMotionVectors.resource) {
-					std::memset(&providerMotionVectors, 0, sizeof(FfxResource));
-					providerMotionVectors.description.type = FFX_RESOURCE_TYPE_TEXTURE2D;
-					providerMotionVectors.description.usage = static_cast<FfxResourceUsage>(FFX_RESOURCE_STATE_PIXEL_COMPUTE_READ);
-				}
-			}
-		}
+		FfxResource providerMotionVectors;
+		WrapDX11TextureAsFfxResource(providerMotionVectors, motionVectorResource);
 
 		const auto [cameraNear, cameraFar] = GetCameraNearFar();
 

@@ -41,12 +41,9 @@ namespace
 		const bool fullRange = a_p2 == kEffectWorldCamera && a_p3 == kEffectFullScreenColor;
 		up.seamRanThisScope = true;
 
-		if (up.RunSeamForRange(fullRange)) {
-			g_originalRenderEffectRange(a_this, a_p2, a_p3, a_p4, a_p5);
-			up.ReinstateVatsMask();
-			return;
+		if (fullRange) {
+			up.RunSeamForRange();
 		}
-
 		g_originalRenderEffectRange(a_this, a_p2, a_p3, a_p4, a_p5);
 		up.ReinstateVatsMask();
 	}

@@ -21,6 +21,8 @@ namespace F4R_Upscaling
 	namespace
 	{
 		constexpr float kCameraJumpDistance = 2000.0f;
+		constexpr float kHaltonPhaseCountBase = 8.0f;
+		constexpr float kXeSSHaltonPhaseCountBase = 16.0f;
 
 		bool AllFinite(const std::array<__m128, 4>& a_matrix) noexcept
 		{
@@ -81,7 +83,7 @@ namespace F4R_Upscaling
 
 	Upscaling::~Upscaling()
 	{
-		for (int i = 0; i < 320; i++) {
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
 			SafeRelease(biasedSamplerStates[i]);
 			SafeRelease(originalSamplerStates[i]);
 		}
@@ -119,7 +121,7 @@ namespace F4R_Upscaling
 		const bool prevEnabled = wasUpsclEnabled;
 		if (main && main->gameActive) {
 			PollRuntimeSettings();
-			if (startupFrameGuard < 5) {
+			if (startupFrameGuard < kStartupGuardFrames) {
 				++startupFrameGuard;
 			}
 		}
@@ -214,7 +216,7 @@ method = settings.method;
 		}
 		currentScale = desiredScale;
 
-		if (IsScaledScale(currentScale) && startupFrameGuard < 5) {
+		if (IsScaledScale(currentScale) && startupFrameGuard < kStartupGuardFrames) {
 			desiredScale = 1.0f;
 			currentScale = 1.0f;
 		}
@@ -264,10 +266,10 @@ method = settings.method;
 				else
 #endif
 				{
-					float basePhaseCount = 8.0f;
+					float basePhaseCount = kHaltonPhaseCountBase;
 					if constexpr (kHasXeSS) {
 						if (settings.method == Method::XeSS) {
-							basePhaseCount = 16.0f;
+							basePhaseCount = kXeSSHaltonPhaseCountBase;
 						}
 					}
 					std::int32_t phaseCount = GetJitterPhaseCount(renderWidth, displayWidth, basePhaseCount);

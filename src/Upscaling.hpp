@@ -85,7 +85,7 @@ namespace F4R_Upscaling
 		void RestoreChainBuffers(std::uint32_t a_width, std::uint32_t a_height);
 		bool CommitUpscaledScene(ID3D11Resource* a_providerOutput);
 		bool RunSpatialRecovery(std::uint32_t a_renderWidth, std::uint32_t a_renderHeight);
-		bool RunSeamForRange(bool a_fullRange);
+		bool RunSeamForRange();
 		void ConfigureTemporalState();
 		[[nodiscard]] bool IsStartupGuardPassed() const noexcept;
 		[[nodiscard]] bool OwnsFrameState() const noexcept;
@@ -210,8 +210,8 @@ namespace F4R_Upscaling
 		float hbaoCachedHeightRatio = 0.0f;
 		bool hbaoCacheValid = false;
 
-		std::array<ID3D11SamplerState*, 320> biasedSamplerStates{};
-		std::array<ID3D11SamplerState*, 320> originalSamplerStates{};
+		std::array<ID3D11SamplerState*, kSamplerCount> biasedSamplerStates{};
+		std::array<ID3D11SamplerState*, kSamplerCount> originalSamplerStates{};
 		float cachedSamplerBias = 0.0f;
 		bool samplerCacheValid = false;
 

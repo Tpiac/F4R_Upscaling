@@ -84,9 +84,9 @@ namespace F4R_Upscaling
 				ctx->CopySubresourceRegion(hbaoTargets[idx]->resource, 0, 0, 0, 0, hbaoBackedUp[idx].texture, 0, &seedBox);
 			}
 		}
-		ID3D11ShaderResourceView* boundPS[16]{};
-		ctx->PSGetShaderResources(0, 16, boundPS);
-		for (std::uint32_t slot = 0; slot < 16; slot++) {
+		ID3D11ShaderResourceView* boundPS[kProxySRVSlotCount]{};
+		ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundPS);
+		for (std::uint32_t slot = 0; slot < kProxySRVSlotCount; slot++) {
 			auto* current = boundPS[slot];
 			if (!current) {
 				continue;
@@ -127,9 +127,9 @@ namespace F4R_Upscaling
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		if (ctx && rendererData) {
-			ID3D11ShaderResourceView* boundPS[16]{};
-			ctx->PSGetShaderResources(0, 16, boundPS);
-			for (std::uint32_t slot = 0; slot < 16; slot++) {
+			ID3D11ShaderResourceView* boundPS[kProxySRVSlotCount]{};
+			ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundPS);
+			for (std::uint32_t slot = 0; slot < kProxySRVSlotCount; slot++) {
 				auto* current = boundPS[slot];
 				if (!current) {
 					continue;
@@ -152,26 +152,17 @@ namespace F4R_Upscaling
 		if (rendererData) {
 			for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
 				std::uint32_t idx = detail::kScaledTargets[k];
-				if (idx >= rendererData->renderTargets.size()) {
-					continue;
+				if (idx < rendererData->renderTargets.size() && hbaoMapped[idx]) {
+					auto& live = rendererData->renderTargets[idx];
+					live.texture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(hbaoBackedUp[idx].texture);
+					live.copyTexture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(hbaoBackedUp[idx].copyTexture);
+					live.rtView = reinterpret_cast<REX::W32::ID3D11RenderTargetView*>(hbaoBackedUp[idx].rtView);
+					live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(hbaoBackedUp[idx].srView);
+					live.copySRView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(hbaoBackedUp[idx].copySRView);
+					live.uaView = reinterpret_cast<REX::W32::ID3D11UnorderedAccessView*>(hbaoBackedUp[idx].uaView);
+					hbaoMapped[idx] = false;
 				}
-				if (!hbaoMapped[idx]) {
-					continue;
-				}
-				auto& live = rendererData->renderTargets[idx];
-				live.texture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(hbaoBackedUp[idx].texture);
-				live.copyTexture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(hbaoBackedUp[idx].copyTexture);
-				live.rtView = reinterpret_cast<REX::W32::ID3D11RenderTargetView*>(hbaoBackedUp[idx].rtView);
-				live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(hbaoBackedUp[idx].srView);
-				live.copySRView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(hbaoBackedUp[idx].copySRView);
-				live.uaView = reinterpret_cast<REX::W32::ID3D11UnorderedAccessView*>(hbaoBackedUp[idx].uaView);
-				hbaoMapped[idx] = false;
-			}
-			for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-				std::uint32_t idx = detail::kScaledTargets[k];
-				if (idx < kScaledTargetSpan) {
-					hbaoBackedUp[idx] = HBAOSlot{};
-				}
+				hbaoBackedUp[idx] = HBAOSlot{};
 			}
 		}
 		RestoreFullRenderTargetMetadata();

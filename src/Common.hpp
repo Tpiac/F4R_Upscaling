@@ -124,6 +124,10 @@ namespace F4R_Upscaling
 	inline constexpr float kScaleEpsilon = 0.999f;
 	inline constexpr float kMinValidScale = 0.001f;
 
+	inline constexpr std::uint32_t kDispatchGroupSize = 8;
+	inline constexpr std::uint8_t kCallOpcode = 0xE8;
+	inline constexpr std::uint32_t kStartupGuardFrames = 5;
+
 	[[nodiscard]] inline bool IsFullExtentScale(float a_scale) noexcept
 	{
 		return a_scale >= kScaleEpsilon;
@@ -166,9 +170,6 @@ namespace F4R_Upscaling
 		inline constexpr std::uint32_t kUIDownscaledComposite = 25;
 		inline constexpr std::uint32_t kMainVerticalBlur = 68;
 		inline constexpr std::uint32_t kLuminanceDownscale = 70;
-
-		static_assert(kUIDownscaled == 24 && kUIDownscaledComposite == 25 &&
-					  kMainVerticalBlur == 68 && kLuminanceDownscale == 70);
 	}
 
 	using SetCurrentViewportDefaultFunc = void(RE::BSGraphics::RenderTargetManager*);
@@ -253,9 +254,11 @@ enum class QualityMode : std::int32_t
 		}
 	};
 
+	inline constexpr std::uint32_t kSamplerCount = 320;
+
 	struct SamplerStates
 	{
-		std::array<ID3D11SamplerState*, 320> a{};
+		std::array<ID3D11SamplerState*, kSamplerCount> a{};
 	};
 
 	struct SharedTexture2D

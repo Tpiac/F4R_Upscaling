@@ -13,15 +13,20 @@ RWTexture2D<float> TransparencyOutput : register(u1);
 RWTexture2D<float2> PreparedMotion : register(u2);
 RWTexture2D<float> PreparedDepth : register(u3);
 
+static const uint kExponentMask = 0x7F800000;
+static const float kMaterialClassScale = 255.0;
+static const uint kWaterMaterialClassFirst = 2;
+static const uint kWaterMaterialClassLast = 3;
+
 bool IsFiniteColor(float4 a_color)
 {
-	return all((asuint(a_color) & 0x7F800000) != 0x7F800000);
+	return all((asuint(a_color) & kExponentMask) != kExponentMask);
 }
 
 bool IsWaterMaterial(float a_alpha)
 {
-	const uint materialClass = (uint)round(a_alpha * 255.0);
-	return materialClass == 2 || materialClass == 3;
+	const uint materialClass = (uint)round(a_alpha * kMaterialClassScale);
+	return materialClass == kWaterMaterialClassFirst || materialClass == kWaterMaterialClassLast;
 }
 
 float4 RepairNonFiniteColor(int2 a_coord, uint2 a_extent)

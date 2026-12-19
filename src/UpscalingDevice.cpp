@@ -240,57 +240,10 @@ namespace F4R_Upscaling
 
 		void FillViewDepthConstants(ViewDepthConstants& a_out)
 		{
-			auto* state = RE::BSGraphics::State::GetSingleton();
 			const auto [cameraNear, cameraFar] = GetCameraNearFar();
 			a_out.cameraFar = cameraFar;
-			a_out.cameraNear = cameraNear;
 			a_out.cameraFarMinusNear = cameraFar - cameraNear;
 			a_out.cameraFarTimesNear = cameraFar * cameraNear;
-			a_out.bufferWidth = state ? static_cast<float>(state->screenWidth) : 0.0f;
-			a_out.bufferHeight = state ? static_cast<float>(state->screenHeight) : 0.0f;
-			a_out.inverseBufferWidth = state && state->screenWidth > 0 ? 1.0f / static_cast<float>(state->screenWidth) : 0.0f;
-			a_out.inverseBufferHeight = state && state->screenHeight > 0 ? 1.0f / static_cast<float>(state->screenHeight) : 0.0f;
-		}
-
-		bool GetClipDepthMatrices(ClipDepthMatrices& a_out)
-		{
-			auto* state = RE::BSGraphics::State::GetSingleton();
-			if (!state) {
-				return false;
-			}
-			static REL::Relocation<RE::BSGraphics::Context**> globalContext{ RE::ID::BSGraphics::GlobalContext };
-			auto* context = *globalContext;
-			if (!context) {
-				return false;
-			}
-
-			static_assert(offsetof(RE::BSGraphics::RendererShadowState, cameraData) +
-							  offsetof(RE::BSGraphics::ViewData, inv1stPersonProjMat) ==
-						  0x8A0);
-
-			std::memcpy(a_out.firstPersonProjInverse.data(),
-				context->shadowState.cameraData.inv1stPersonProjMat.data(),
-				sizeof(a_out.firstPersonProjInverse));
-
-			std::array<float, 16> projection{};
-			std::memcpy(projection.data(), state->cameraState.camViewData.projMat.data(), sizeof(projection));
-			for (std::size_t row = 0; row < 4; ++row) {
-				for (std::size_t column = 0; column < 4; ++column) {
-					a_out.cameraProjection[row * 4 + column] = projection[column * 4 + row];
-				}
-			}
-
-			for (const float value : a_out.firstPersonProjInverse) {
-				if (!std::isfinite(value)) {
-					return false;
-				}
-			}
-			for (const float value : a_out.cameraProjection) {
-				if (!std::isfinite(value)) {
-					return false;
-				}
-			}
-			return true;
 		}
 
 		ID3D11Buffer* CreateConstantBuffer(ID3D11Device* a_device, std::string_view a_name, std::uint32_t a_size)

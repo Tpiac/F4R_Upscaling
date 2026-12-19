@@ -17,18 +17,14 @@ namespace
 	{
 		auto& up = Upscaling::GetSingleton();
 
-		if (up.WillDeferredScatterRun()) {
-			const bool entered = up.OpenExtentPhase(Upscaling::ExtentPhase::CompositePrimary,
-				Upscaling::kProxyCompositeCopyIn, false);
-			if (entered) {
-				up.compositePassOpen = true;
-				g_originalDeferredCompositeRenderPass(a_this, a_p2, a_p3);
-				return;
-			}
-		}
-
 		const bool entered = up.OpenExtentPhase(Upscaling::ExtentPhase::CompositePrimary,
 			Upscaling::kProxyCompositeCopyIn, false);
+		if (entered && up.WillDeferredScatterRun()) {
+			up.compositePassOpen = true;
+			g_originalDeferredCompositeRenderPass(a_this, a_p2, a_p3);
+			return;
+		}
+
 		g_originalDeferredCompositeRenderPass(a_this, a_p2, a_p3);
 		if (entered) {
 			up.CloseExtentPhase(Upscaling::kProxyCompositeCopyOut);
@@ -98,7 +94,7 @@ namespace F4R_Upscaling
 			if (IsOG()) {
 				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0xA1E);
 				bool hooked = false;
-				if (*reinterpret_cast<std::uint8_t*>(addr) == 0xE8) {
+				if (*reinterpret_cast<std::uint8_t*>(addr) == kCallOpcode) {
 					auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeEnd));
 					g_originalDeferredCompositeEnd = reinterpret_cast<DeferredCompositeEndFunc*>(result);
 					hooked = result != 0;
