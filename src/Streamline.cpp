@@ -132,7 +132,7 @@ namespace F4R_Upscaling
 
 	void Streamline::ProbeDlssSupport(IDXGIAdapter* a_adapter)
 	{
-		F4R_Upscaling::g_logger->LogInformation("DLSS: probing feature support");
+		F4R_Upscaling::g_logger->LogInformation("DLSS: probing support");
 
 		if (!a_adapter) {
 			F4R_Upscaling::g_logger->LogWarning("ProbeDlssSupport: adapter is null");

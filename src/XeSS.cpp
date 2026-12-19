@@ -88,7 +88,7 @@ namespace F4R_Upscaling
 		const std::filesystem::path dllPath = Platform::ModuleDirectory() / "XeSS" / "libxess.dll";
 
 		if (!module.Load(dllPath)) {
-			F4R_Upscaling::g_logger->LogCritical("Failed to load libxess.dll");
+			F4R_Upscaling::g_logger->LogCritical("XeSS: failed to load library, error {0:x}", F4R_Upscaling::Platform::LastErrorCode());
 			failed = true;
 			return false;
 		}
@@ -102,14 +102,14 @@ namespace F4R_Upscaling
 		xessIsOptimalDriver = module.Resolve<PFun_xessIsOptimalDriver>("xessIsOptimalDriver");
 
 		if (!xessD3D12CreateContext || !xessD3D12Init || !xessD3D12Execute || !xessDestroyContext) {
-			F4R_Upscaling::g_logger->LogCritical("Failed to resolve XeSS exports");
+			F4R_Upscaling::g_logger->LogCritical("XeSS: failed to resolve exports");
 			module.Unload();
 			failed = true;
 			return false;
 		}
 
 		loaded = true;
-		F4R_Upscaling::g_logger->LogInformation("XeSS: libxess.dll loaded");
+		F4R_Upscaling::g_logger->LogInformation("XeSS: library loaded");
 		return true;
 	}
 
@@ -199,7 +199,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		F4R_Upscaling::g_logger->LogInformation("D3D12 interop initialized");
+		F4R_Upscaling::g_logger->LogInformation("XeSS: D3D12 interop initialized");
 		return true;
 	}
 
