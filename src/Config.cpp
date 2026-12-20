@@ -8,11 +8,6 @@ namespace F4R_Upscaling
 {
 	namespace
 	{
-		std::string FormatInt(std::int32_t a_value)
-		{
-			return std::to_string(a_value);
-		}
-
 		std::string FormatFloat(float a_value)
 		{
 			return std::format("{:.7g}", a_value);
@@ -95,17 +90,17 @@ namespace F4R_Upscaling
 		};
 
 		if constexpr (kBackendCount > 1) {
-			setEntry("iMethod", FormatInt(static_cast<std::int32_t>(settings.method)),
+			setEntry("iMethod", std::to_string(static_cast<std::int32_t>(settings.method)),
 				"; FSR3 - Nvidia & AMD GPU, DLSS - RTX Only, XeSS - Intel & any GPU\n"
 				"; 1 - FSR3, 2 - DLSS, 3 - XeSS, 0 - Off");
 		}
-		setEntry("iQualityMode", FormatInt(static_cast<std::int32_t>(settings.qualityMode)),
+		setEntry("iQualityMode", std::to_string(static_cast<std::int32_t>(settings.qualityMode)),
 			"; 0 = Native, 1 = Quality, 2 = Balanced, 3 = Performance\n"
 			"; ENB forces Native");
 		setEntry("fSharpness", FormatFloat(settings.sharpness),
 			"; RCAS sharpness - 0.0 = no sharpening, 1.0 = max");
 		if constexpr (kHasDLSS) {
-		    setEntry("iDLSSPreset", FormatInt(static_cast<std::int32_t>(settings.dlssPreset)),
+		    setEntry("iDLSSPreset", std::to_string(static_cast<std::int32_t>(settings.dlssPreset)),
 				"; 0 = J, 1 = K (default), 2 = L, 3 = M");
 			setEntry("bEnableReflex", FormatBoolText(settings.enableReflex),
 				"; NVIDIA Reflex to reduce game latency");

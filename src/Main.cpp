@@ -43,8 +43,8 @@ void ExtractRealD3D11()
 		return;
 	}
 
-	constexpr std::ptrdiff_t devOffset = F4R_Upscaling::Config::kENBDeviceOffset;
-	constexpr std::ptrdiff_t ctxOffset = F4R_Upscaling::Config::kENBContextOffset;
+	constexpr std::ptrdiff_t devOffset = F4R_Upscaling::kENBDeviceOffset;
+	constexpr std::ptrdiff_t ctxOffset = F4R_Upscaling::kENBContextOffset;
 
 	g_realDevice = *reinterpret_cast<ID3D11Device**>(reinterpret_cast<std::uint8_t*>(wrappedDev) + devOffset);
 	g_realContext = *reinterpret_cast<ID3D11DeviceContext**>(reinterpret_cast<std::uint8_t*>(wrappedCtx) + ctxOffset);

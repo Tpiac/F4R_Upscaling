@@ -14,7 +14,7 @@ namespace
 	void Hook_DrawWorldBegin_ViewportDefault(RE::BSGraphics::RenderTargetManager* a_this, bool a_enabled)
 	{
 		auto& up = Upscaling::GetSingleton();
-		g_originalViewportDefault(a_this, up.upsclEnabled ? true : a_enabled);
+		g_originalViewportDefault(a_this, up.upsclEnabled || a_enabled);
 	}
 
 	using UpdateTemporalDataFunc = void(RE::BSGraphics::State*);

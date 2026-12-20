@@ -11,7 +11,7 @@ This is the combined development repo and builds `F4R_Upscaling.dll`, `DLSS.dll`
 <br>
 
 [![Fallout 4](https://img.shields.io/badge/Fallout%204-OG%20%C2%B7%20NG%20%C2%B7%20AE-3a7d44?style=for-the-badge)](#requirements)
-[![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)](CMakeLists.txt)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)](xmake.lua)
 [![License](https://img.shields.io/badge/license-GPL--3.0%20with%20exception-blue?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0.html)
 
 <sub>[Requirements](#requirements) · [Features](#features) · [Building](#building) · [License](#license)</sub>

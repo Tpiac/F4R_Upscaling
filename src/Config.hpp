@@ -12,9 +12,6 @@ namespace F4R_Upscaling
 	class Config
 	{
 	public:
-		static constexpr std::ptrdiff_t kENBDeviceOffset = 0x28;
-		static constexpr std::ptrdiff_t kENBContextOffset = 0x6C20;
-
 		[[nodiscard]] static Config& GetSingleton();
 
 		Config(const Config&) = delete;

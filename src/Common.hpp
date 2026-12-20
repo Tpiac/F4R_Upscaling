@@ -24,7 +24,7 @@
 #include <d3d12.h>
 
 #if !defined(F4R_HAS_DLSS) || !defined(F4R_HAS_FSR3) || !defined(F4R_HAS_XESS) || !defined(F4R_HAS_STREAMLINE) || !defined(F4R_DEFAULT_Method)
-#error "Build configuration is missing: F4R_HAS_DLSS/F4R_HAS_FSR3/F4R_HAS_XESS/F4R_HAS_STREAMLINE/F4R_DEFAULT_Method (see CMakeLists.txt)"
+#error "Build configuration is missing: F4R_HAS_DLSS/F4R_HAS_FSR3/F4R_HAS_XESS/F4R_HAS_STREAMLINE/F4R_DEFAULT_Method (see xmake.lua)"
 #endif
 
 #if F4R_HAS_DLSS && !F4R_HAS_STREAMLINE
@@ -331,6 +331,9 @@ void ExtractRealD3D11();
 
 namespace F4R_Upscaling
 {
+	inline constexpr std::ptrdiff_t kENBDeviceOffset = 0x28;
+	inline constexpr std::ptrdiff_t kENBContextOffset = 0x6C20;
+
 	inline std::optional<std::filesystem::file_time_type> GetFileWriteTime(const std::filesystem::path& a_path)
 	{
 		std::error_code ec;

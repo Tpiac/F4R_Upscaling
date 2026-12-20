@@ -110,6 +110,11 @@ namespace F4R_Upscaling::Platform
 		}
 	}
 
+	[[nodiscard]] inline void* CurrentThread() noexcept
+	{
+		return GetCurrentThread();
+	}
+
 	[[nodiscard]] inline std::optional<std::filesystem::path> SelfModulePath()
 	{
 		static const char anchor = 0;

@@ -2,6 +2,8 @@
 
 #include <detours/detours.h>
 
+#include "Platform.hpp"
+
 namespace
 {
 	using namespace RE;
@@ -38,7 +40,7 @@ namespace
 	{
 		LONG result = DetourTransactionBegin();
 		if (result == NO_ERROR) {
-			result = DetourUpdateThread(GetCurrentThread());
+			result = DetourUpdateThread(Platform::CurrentThread());
 			if (result == NO_ERROR) {
 				result = DetourAttach(a_func, a_thunk);
 			}
