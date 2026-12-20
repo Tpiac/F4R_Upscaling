@@ -154,32 +154,12 @@ namespace F4R_Upscaling
 
 #if F4R_HAS_DLSS
 		if (method == Method::DLSS && !dlssOutputTexture) {
-			dlssOutputTexture = std::make_unique<Texture2D>();
-			D3D11_TEXTURE2D_DESC texDesc = {};
-			texDesc.Width = chainWidth;
-			texDesc.Height = chainHeight;
-			texDesc.MipLevels = 1;
-			texDesc.ArraySize = 1;
-			texDesc.Format = chainFormat;
-			texDesc.SampleDesc.Count = 1;
-			texDesc.Usage = D3D11_USAGE_DEFAULT;
-			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET;
-			HRESULT hr = device->CreateTexture2D(&texDesc, nullptr, &dlssOutputTexture->resource);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("CreateTexture2D(dlssOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-				dlssOutputTexture.reset();
+			dlssOutputTexture = detail::CreateProviderOutputTexture(device, chainWidth, chainHeight, chainFormat, chainTypedFormat, "dlssOutputTexture");
+			if (!dlssOutputTexture) {
 				return;
 			}
-
-			D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-			srvDesc.Format = chainTypedFormat;
-			srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-			srvDesc.Texture2D.MipLevels = 1;
-			hr = device->CreateShaderResourceView(dlssOutputTexture->resource, &srvDesc, &dlssOutputTexture->srv);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(dlssOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-				dlssOutputTexture.reset();
-				return;
+			if (g_enbLoaded && settings.qualityMode != QualityMode::Native) {
+				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for DLSS");
 			}
 		}
 #endif
@@ -187,31 +167,8 @@ namespace F4R_Upscaling
 #if F4R_HAS_FSR3
 		if (method == Method::FSR3) {
 			if (!fsrOutputTexture) {
-				fsrOutputTexture = std::make_unique<Texture2D>();
-				D3D11_TEXTURE2D_DESC texDesc = {};
-				texDesc.Width = chainWidth;
-				texDesc.Height = chainHeight;
-				texDesc.MipLevels = 1;
-				texDesc.ArraySize = 1;
-				texDesc.Format = chainFormat;
-				texDesc.SampleDesc.Count = 1;
-				texDesc.Usage = D3D11_USAGE_DEFAULT;
-				texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET;
-				HRESULT hr = device->CreateTexture2D(&texDesc, nullptr, &fsrOutputTexture->resource);
-				if (FAILED(hr)) {
-					F4R_Upscaling::g_logger->LogError("CreateTexture2D(fsrOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-					fsrOutputTexture.reset();
-					return;
-				}
-
-				D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-				srvDesc.Format = chainTypedFormat;
-				srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-				srvDesc.Texture2D.MipLevels = 1;
-				hr = device->CreateShaderResourceView(fsrOutputTexture->resource, &srvDesc, &fsrOutputTexture->srv);
-				if (FAILED(hr)) {
-					F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(fsrOutputTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-					fsrOutputTexture.reset();
+				fsrOutputTexture = detail::CreateProviderOutputTexture(device, chainWidth, chainHeight, chainFormat, chainTypedFormat, "fsrOutputTexture");
+				if (!fsrOutputTexture) {
 					return;
 				}
 			}

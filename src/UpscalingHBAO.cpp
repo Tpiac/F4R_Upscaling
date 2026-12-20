@@ -244,42 +244,20 @@ namespace F4R_Upscaling
 			D3D11_TEXTURE2D_DESC lowDesc = liveDesc;
 			lowDesc.Width = lowWidth;
 			lowDesc.Height = lowHeight;
-			if (FAILED(device->CreateTexture2D(&lowDesc, nullptr, &slot->resource))) {
-				F4R_Upscaling::g_logger->LogError("CreateTexture2D(hbaoTarget {}) failed", idx);
+			auto& live = rendererData->renderTargets[idx];
+			const std::string tag = std::format("hbaoTarget {}", idx);
+			if (!detail::CreateScaledProxyTexture(device, lowDesc,
+					reinterpret_cast<ID3D11RenderTargetView*>(live.rtView),
+					reinterpret_cast<ID3D11ShaderResourceView*>(live.srView),
+					reinterpret_cast<ID3D11UnorderedAccessView*>(live.uaView),
+					slot->resource,
+					slot->rtv,
+					slot->srv,
+					slot->uav,
+					tag.c_str(),
+					true)) {
 				ReleaseHBAOCache();
 				return;
-			}
-			auto& live = rendererData->renderTargets[idx];
-			if (live.rtView) {
-				D3D11_RENDER_TARGET_VIEW_DESC rtDesc{};
-				reinterpret_cast<ID3D11RenderTargetView*>(live.rtView)->GetDesc(&rtDesc);
-				if (FAILED(device->CreateRenderTargetView(slot->resource, &rtDesc, &slot->rtv))) {
-					F4R_Upscaling::g_logger->LogError("CreateRenderTargetView(hbaoTarget {}) failed", idx);
-					ReleaseHBAOCache();
-					return;
-				}
-			}
-			if (live.srView) {
-				D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
-				reinterpret_cast<ID3D11ShaderResourceView*>(live.srView)->GetDesc(&srvDesc);
-				if (srvDesc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
-					srvDesc.Texture2D.MostDetailedMip = 0;
-					srvDesc.Texture2D.MipLevels = 1;
-				}
-				if (FAILED(device->CreateShaderResourceView(slot->resource, &srvDesc, &slot->srv))) {
-					F4R_Upscaling::g_logger->LogError("CreateShaderResourceView(hbaoTarget {}) failed", idx);
-					ReleaseHBAOCache();
-					return;
-				}
-			}
-			if (live.uaView) {
-				D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
-				reinterpret_cast<ID3D11UnorderedAccessView*>(live.uaView)->GetDesc(&uavDesc);
-				if (FAILED(device->CreateUnorderedAccessView(slot->resource, &uavDesc, &slot->uav))) {
-					F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(hbaoTarget {}) failed", idx);
-					ReleaseHBAOCache();
-					return;
-				}
 			}
 			hbaoFullDesc[idx] = liveDesc;
 			hbaoTargets[idx] = std::move(slot);

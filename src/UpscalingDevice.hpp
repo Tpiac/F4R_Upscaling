@@ -128,6 +128,27 @@ namespace F4R_Upscaling
 			DXGI_FORMAT a_textureFormat,
 			DXGI_FORMAT a_srvFormat);
 
+		std::unique_ptr<Texture2D> CreateProviderOutputTexture(
+			ID3D11Device* a_device,
+			std::uint32_t a_width,
+			std::uint32_t a_height,
+			DXGI_FORMAT a_textureFormat,
+			DXGI_FORMAT a_srvFormat,
+			const char* a_tag);
+
+		[[nodiscard]] bool CreateScaledProxyTexture(
+			ID3D11Device* a_device,
+			const D3D11_TEXTURE2D_DESC& a_desc,
+			ID3D11RenderTargetView* a_sourceRTV,
+			ID3D11ShaderResourceView* a_sourceSRV,
+			ID3D11UnorderedAccessView* a_sourceUAV,
+			ID3D11Texture2D*& a_outTexture,
+			ID3D11RenderTargetView*& a_outRTV,
+			ID3D11ShaderResourceView*& a_outSRV,
+			ID3D11UnorderedAccessView*& a_outUAV,
+			const char* a_logTag,
+			bool a_adjustSRV);
+
 		std::unique_ptr<Texture2D> CreateR32Texture(
 			ID3D11Device* a_device,
 			std::uint32_t a_width,

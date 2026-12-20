@@ -119,19 +119,6 @@ namespace F4R_Upscaling
 				return;
 			}
 
-			D3D11_RENDER_TARGET_VIEW_DESC rtViewDesc{};
-			if (original.rtView) {
-				reinterpret_cast<ID3D11RenderTargetView*>(original.rtView)->GetDesc(&rtViewDesc);
-			}
-			D3D11_SHADER_RESOURCE_VIEW_DESC srViewDesc{};
-			if (original.srView) {
-				reinterpret_cast<ID3D11ShaderResourceView*>(original.srView)->GetDesc(&srViewDesc);
-			}
-			D3D11_UNORDERED_ACCESS_VIEW_DESC uaViewDesc{};
-			if (original.uaView) {
-				reinterpret_cast<ID3D11UnorderedAccessView*>(original.uaView)->GetDesc(&uaViewDesc);
-			}
-
 			auto& proxy = scaledProxies[i];
 			auto& saved = fullScaledTargets[i];
 			saved = original;
@@ -139,26 +126,16 @@ namespace F4R_Upscaling
 			proxy.copyTexture = original.copyTexture;
 			proxy.copySRView = original.copySRView;
 
-			if (FAILED(device->CreateTexture2D(&texDesc, nullptr, reinterpret_cast<ID3D11Texture2D**>(&proxy.texture)))) {
-				ReleaseScaledTargets();
-				return;
-			}
-			auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(proxy.texture);
-			if (original.rtView &&
-				FAILED(device->CreateRenderTargetView(proxyTexture, &rtViewDesc,
-					reinterpret_cast<ID3D11RenderTargetView**>(&proxy.rtView)))) {
-				ReleaseScaledTargets();
-				return;
-			}
-			if (original.srView &&
-				FAILED(device->CreateShaderResourceView(proxyTexture, &srViewDesc,
-					reinterpret_cast<ID3D11ShaderResourceView**>(&proxy.srView)))) {
-				ReleaseScaledTargets();
-				return;
-			}
-			if (original.uaView &&
-				FAILED(device->CreateUnorderedAccessView(proxyTexture, &uaViewDesc,
-					reinterpret_cast<ID3D11UnorderedAccessView**>(&proxy.uaView)))) {
+			if (!detail::CreateScaledProxyTexture(device, texDesc,
+					reinterpret_cast<ID3D11RenderTargetView*>(original.rtView),
+					reinterpret_cast<ID3D11ShaderResourceView*>(original.srView),
+					reinterpret_cast<ID3D11UnorderedAccessView*>(original.uaView),
+					reinterpret_cast<ID3D11Texture2D*&>(proxy.texture),
+					reinterpret_cast<ID3D11RenderTargetView*&>(proxy.rtView),
+					reinterpret_cast<ID3D11ShaderResourceView*&>(proxy.srView),
+					reinterpret_cast<ID3D11UnorderedAccessView*&>(proxy.uaView),
+					nullptr,
+					false)) {
 				ReleaseScaledTargets();
 				return;
 			}
