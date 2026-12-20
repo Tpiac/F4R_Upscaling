@@ -15,7 +15,7 @@ namespace F4R_Upscaling
 
 		std::string FormatFloat(float a_value)
 		{
-			return std::format("{:g}", a_value);
+			return std::format("{:.7g}", a_value);
 		}
 
 		const char* FormatBoolText(bool a_value)
@@ -115,9 +115,9 @@ namespace F4R_Upscaling
 		}
 		setEntry("fQualityScale", FormatFloat(settings.qualityScale),
 			"; Quality mode resolution scales\n"
-			"; Ranging from 0.60 to 0.67");
-		setEntry("fBalancedScale", FormatFloat(settings.balancedScale), "; Ranging from 0.55 to 0.60");
-		setEntry("fPerformanceScale", FormatFloat(settings.performanceScale), "; Ranging from 0.50 to 0.55");
+			"; Ranging from 0.60 to 0.67, default: 0.6666667");
+		setEntry("fBalancedScale", FormatFloat(settings.balancedScale), "; Ranging from 0.55 to 0.60, default: 0.5882353");
+		setEntry("fPerformanceScale", FormatFloat(settings.performanceScale), "; Ranging from 0.50 to 0.55, default: 0.5");
 		setEntry("fAnisotropicMipBias", FormatFloat(settings.anisotropicMipBias),
 			"; -0.0001 = default safety net to preserve samplers from being overridden\n"
 			"; Ranging from -2.0 to 0.0");
