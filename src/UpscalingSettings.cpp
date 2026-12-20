@@ -215,7 +215,7 @@ const float qualityScale = std::clamp(config.GetFloat("Settings", "fQualityScale
 	}
 
 		if (scalesChanged) {
-			scalesDesc = std::format(" scales={:.2f}/{:.2f}/{:.2f}",
+			scalesDesc = std::format(" scales={:.7g}/{:.7g}/{:.7g}",
 				settings.qualityScale,
 				settings.balancedScale,
 				settings.performanceScale);
