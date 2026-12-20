@@ -1,6 +1,6 @@
-#include "WorldTransformFix.hpp"
+#include "Hooks/WorldTransformFix.hpp"
 #include "PCH.hpp"
-#include "HooksRuntime.hpp"
+#include "Hooks/Runtime.hpp"
 
 #include <algorithm>
 #include <atomic>

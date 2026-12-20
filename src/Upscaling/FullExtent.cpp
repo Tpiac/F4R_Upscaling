@@ -1,6 +1,6 @@
 #include "PCH.hpp"
-#include "Upscaling.hpp"
-#include "UpscalingDevice.hpp"
+#include "Upscaling/Upscaling.hpp"
+#include "Upscaling/Device.hpp"
 
 #include "Shaders/DepthMirrorCS.hpp"
 #include "Shaders/ViewDepthLinearizeCS.hpp"

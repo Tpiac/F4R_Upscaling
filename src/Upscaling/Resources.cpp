@@ -1,18 +1,18 @@
 #include "PCH.hpp"
-#include "Upscaling.hpp"
-#include "UpscalingDevice.hpp"
+#include "Upscaling/Upscaling.hpp"
+#include "Upscaling/Device.hpp"
 
 #include "Shaders/MVFix.hpp"
 #include "Shaders/RCAS.hpp"
 #include "Config.hpp"
 #if F4R_HAS_STREAMLINE
-#include "Streamline.hpp"
+#include "Providers/Streamline.hpp"
 #endif
 #if F4R_HAS_XESS
-#include "XeSS.hpp"
+#include "Providers/XeSS.hpp"
 #endif
 #if F4R_HAS_FSR3
-#include "FidelityFX.hpp"
+#include "Providers/FidelityFX.hpp"
 #endif
 
 namespace F4R_Upscaling

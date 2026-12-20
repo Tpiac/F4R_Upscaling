@@ -1,6 +1,6 @@
-#include "FidelityFX.hpp"
+#include "Providers/FidelityFX.hpp"
 #include "PCH.hpp"
-#include "Upscaling.hpp"
+#include "Upscaling/Upscaling.hpp"
 
 #include <algorithm>
 #include <cmath>

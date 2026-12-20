@@ -322,18 +322,10 @@ namespace F4R_Upscaling
 	};
 }
 
-extern bool g_enbLoaded;
-extern bool g_enbExtractionFailed;
-extern ID3D11Device* g_realDevice;
-extern ID3D11DeviceContext* g_realContext;
-
-void ExtractRealD3D11();
+#include "ENB.hpp"
 
 namespace F4R_Upscaling
 {
-	inline constexpr std::ptrdiff_t kENBDeviceOffset = 0x28;
-	inline constexpr std::ptrdiff_t kENBContextOffset = 0x6C20;
-
 	inline std::optional<std::filesystem::file_time_type> GetFileWriteTime(const std::filesystem::path& a_path)
 	{
 		std::error_code ec;

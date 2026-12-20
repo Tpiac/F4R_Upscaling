@@ -1,6 +1,6 @@
 #include "PCH.hpp"
-#include "HooksRuntime.hpp"
-#include "Upscaling.hpp"
+#include "Hooks/Runtime.hpp"
+#include "Upscaling/Upscaling.hpp"
 
 namespace F4R_Upscaling
 {

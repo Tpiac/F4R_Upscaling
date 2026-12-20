@@ -1,5 +1,5 @@
 #include "PCH.hpp"
-#include "Upscaling.hpp"
+#include "Upscaling/Upscaling.hpp"
 
 namespace F4R_Upscaling
 {

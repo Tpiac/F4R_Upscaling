@@ -9,7 +9,7 @@
 #include "Common.hpp"
 
 #if F4R_HAS_FSR3
-#include "FidelityFX.hpp"
+#include "Providers/FidelityFX.hpp"
 #endif
 
 namespace F4R_Upscaling

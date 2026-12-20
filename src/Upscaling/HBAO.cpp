@@ -1,6 +1,6 @@
 #include "PCH.hpp"
-#include "Upscaling.hpp"
-#include "UpscalingDevice.hpp"
+#include "Upscaling/Upscaling.hpp"
+#include "Upscaling/Device.hpp"
 
 namespace F4R_Upscaling
 {

@@ -1,10 +1,10 @@
 #include "PCH.hpp"
-#include "Upscaling.hpp"
-#include "UpscalingDevice.hpp"
+#include "Upscaling/Upscaling.hpp"
+#include "Upscaling/Device.hpp"
 #include "Config.hpp"
 
 #if F4R_HAS_STREAMLINE
-#include "Streamline.hpp"
+#include "Providers/Streamline.hpp"
 #endif
 
 #include <algorithm>
@@ -135,8 +135,12 @@ namespace F4R_Upscaling
 	void Upscaling::PollRuntimeSettings()
 	{
 		auto& config = Config::GetSingleton();
+		bool recovered = false;
 		if (!config.IsLoaded()) {
-			return;
+			if (!config.Reload()) {
+				return;
+			}
+			recovered = true;
 		}
 
 		const auto writeTime = GetFileWriteTime(config.Path());
@@ -146,16 +150,18 @@ namespace F4R_Upscaling
 		if (!settingsIniHasTime) {
 			settingsIniHasTime = true;
 			settingsIniWriteTime = *writeTime;
+			if (!recovered) {
+				return;
+			}
+		}
+		else if (!recovered && *writeTime == settingsIniWriteTime) {
 			return;
 		}
-		if (*writeTime == settingsIniWriteTime) {
+
+		if (!recovered && !config.Reload()) {
 			return;
 		}
 		settingsIniWriteTime = *writeTime;
-
-		if (!config.Reload()) {
-			return;
-		}
 
 		const auto previousDlssPreset = settings.dlssPreset;
 		const auto parsed = ParseSettings(config, settings);

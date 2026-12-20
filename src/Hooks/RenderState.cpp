@@ -1,7 +1,7 @@
 #include "PCH.hpp"
-#include "Upscaling.hpp"
-#include "WorldTransformFix.hpp"
-#include "HooksRuntime.hpp"
+#include "Upscaling/Upscaling.hpp"
+#include "Hooks/WorldTransformFix.hpp"
+#include "Hooks/Runtime.hpp"
 
 namespace
 {
