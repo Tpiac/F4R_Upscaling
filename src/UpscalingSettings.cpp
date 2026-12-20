@@ -52,19 +52,13 @@ namespace F4R_Upscaling
 			ParsedSettings parsed{};
 
 			const auto rawMethod = a_config.GetInt("Settings", "iMethod", static_cast<std::int32_t>(a_current.method));
-			parsed.method = (rawMethod >= static_cast<std::int32_t>(Method::Off) && rawMethod <= static_cast<std::int32_t>(Method::XeSS))
-				? static_cast<Method>(rawMethod)
-				: a_current.method;
+			parsed.method = (rawMethod >= static_cast<std::int32_t>(Method::Off) && rawMethod <= static_cast<std::int32_t>(Method::XeSS)) ? static_cast<Method>(rawMethod) : a_current.method;
 
 			const auto rawPreset = a_config.GetInt("Settings", "iDLSSPreset", static_cast<std::int32_t>(a_current.dlssPreset));
-			parsed.dlssPreset = (rawPreset >= 0 && rawPreset <= 3)
-				? static_cast<DLSSPresetChoice>(rawPreset)
-				: a_current.dlssPreset;
+			parsed.dlssPreset = (rawPreset >= 0 && rawPreset <= 3) ? static_cast<DLSSPresetChoice>(rawPreset) : a_current.dlssPreset;
 
 			const auto rawQuality = a_config.GetInt("Settings", "iQualityMode", static_cast<std::int32_t>(a_current.qualityMode));
-			parsed.qualityMode = (rawQuality >= 0 && rawQuality <= 3)
-				? static_cast<QualityMode>(rawQuality)
-				: a_current.qualityMode;
+			parsed.qualityMode = (rawQuality >= 0 && rawQuality <= 3) ? static_cast<QualityMode>(rawQuality) : a_current.qualityMode;
 
 			parsed.sharpness = std::clamp(a_config.GetFloat("Settings", "fSharpness", a_current.sharpness), kSharpnessMin, kSharpnessMax);
 			parsed.qualityScale = std::clamp(a_config.GetFloat("Settings", "fQualityScale", a_current.qualityScale), kQualityScaleMin, kQualityScaleMax);
@@ -122,7 +116,8 @@ namespace F4R_Upscaling
 						detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)),
 						settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
 						settings.anisotropicMipBias);
-				} else {
+				}
+				else {
 					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} reflex={} mipBias={}",
 						methodName, qname, settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
 						settings.anisotropicMipBias);
@@ -171,8 +166,8 @@ namespace F4R_Upscaling
 
 		bool switchedToDLSS = false;
 
-if constexpr (kBackendCount > 1) {
-		const Method requested = parsed.method;
+		if constexpr (kBackendCount > 1) {
+			const Method requested = parsed.method;
 			if (requested != settings.method) {
 				dlssUnsupportedLogged = false;
 #if F4R_HAS_DLSS
@@ -203,7 +198,7 @@ if constexpr (kBackendCount > 1) {
 					nativeFallbackLatched = false;
 				}
 			}
-	}
+		}
 
 		bool qualityChanged = false;
 		bool sharpnessChanged = false;
@@ -213,30 +208,30 @@ if constexpr (kBackendCount > 1) {
 		std::string reflexDesc;
 		std::string scalesDesc;
 
-	if (parsed.sharpness != settings.sharpness) {
-		settings.sharpness = parsed.sharpness;
-		sharpnessChanged = true;
-	}
+		if (parsed.sharpness != settings.sharpness) {
+			settings.sharpness = parsed.sharpness;
+			sharpnessChanged = true;
+		}
 
-	if (parsed.qualityMode != settings.qualityMode) {
-		settings.qualityMode = parsed.qualityMode;
-		qualityChanged = true;
-	}
+		if (parsed.qualityMode != settings.qualityMode) {
+			settings.qualityMode = parsed.qualityMode;
+			qualityChanged = true;
+		}
 
-	if (parsed.qualityScale != settings.qualityScale) {
-		settings.qualityScale = parsed.qualityScale;
-		scalesChanged = true;
-	}
+		if (parsed.qualityScale != settings.qualityScale) {
+			settings.qualityScale = parsed.qualityScale;
+			scalesChanged = true;
+		}
 
-	if (parsed.balancedScale != settings.balancedScale) {
-		settings.balancedScale = parsed.balancedScale;
-		scalesChanged = true;
-	}
+		if (parsed.balancedScale != settings.balancedScale) {
+			settings.balancedScale = parsed.balancedScale;
+			scalesChanged = true;
+		}
 
-	if (parsed.performanceScale != settings.performanceScale) {
-		settings.performanceScale = parsed.performanceScale;
-		scalesChanged = true;
-	}
+		if (parsed.performanceScale != settings.performanceScale) {
+			settings.performanceScale = parsed.performanceScale;
+			scalesChanged = true;
+		}
 
 		if (scalesChanged) {
 			scalesDesc = std::format(" scales={:.7g}/{:.7g}/{:.7g}",
@@ -245,15 +240,15 @@ if constexpr (kBackendCount > 1) {
 				settings.performanceScale);
 		}
 
-	reflexChanged = (parsed.enableReflex != settings.enableReflex) ||
-					(parsed.reflexBoost != settings.reflexBoost) ||
-					(parsed.reflexUseFPSLimit != settings.reflexUseFPSLimit) ||
-					(parsed.reflexFPSLimit != settings.reflexFPSLimit);
+		reflexChanged = (parsed.enableReflex != settings.enableReflex) ||
+						(parsed.reflexBoost != settings.reflexBoost) ||
+						(parsed.reflexUseFPSLimit != settings.reflexUseFPSLimit) ||
+						(parsed.reflexFPSLimit != settings.reflexFPSLimit);
 
-	settings.enableReflex = parsed.enableReflex;
-	settings.reflexBoost = parsed.reflexBoost;
-	settings.reflexUseFPSLimit = parsed.reflexUseFPSLimit;
-	settings.reflexFPSLimit = parsed.reflexFPSLimit;
+		settings.enableReflex = parsed.enableReflex;
+		settings.reflexBoost = parsed.reflexBoost;
+		settings.reflexUseFPSLimit = parsed.reflexUseFPSLimit;
+		settings.reflexFPSLimit = parsed.reflexFPSLimit;
 
 		if (reflexChanged) {
 			reflexDesc = std::format(" reflex={}{}{}",
@@ -271,11 +266,11 @@ if constexpr (kBackendCount > 1) {
 			}
 		}
 
-	if (parsed.anisotropicMipBias != settings.anisotropicMipBias) {
-		settings.anisotropicMipBias = parsed.anisotropicMipBias;
-		mipBiasChanged = true;
-		samplerCacheValid = false;
-	}
+		if (parsed.anisotropicMipBias != settings.anisotropicMipBias) {
+			settings.anisotropicMipBias = parsed.anisotropicMipBias;
+			mipBiasChanged = true;
+			samplerCacheValid = false;
+		}
 
 		if (qualityChanged || sharpnessChanged || reflexChanged || mipBiasChanged || scalesChanged) {
 			std::string line = "Settings updated:";
@@ -318,7 +313,6 @@ if constexpr (kBackendCount > 1) {
 	{
 		resetHistory = true;
 	}
-
 
 	void Upscaling::UpdateGameSettings()
 	{

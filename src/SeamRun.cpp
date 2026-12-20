@@ -110,10 +110,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 		const bool pipelineReady =
-			seamColor && seamColor->resource && seamColor->srv &&
-			edgeClampTexture && edgeClampTexture->resource && edgeClampTexture->rtv &&
-			fullscreenTriangleVS && edgeClampShader && edgeClampCB &&
-			seamLinearClamp && seamRasterizer && seamBlend && seamDepthWriteState;
+			seamColor && seamColor->resource && seamColor->srv && edgeClampTexture && edgeClampTexture->resource && edgeClampTexture->rtv && fullscreenTriangleVS && edgeClampShader && edgeClampCB && seamLinearClamp && seamRasterizer && seamBlend && seamDepthWriteState;
 		if (!pipelineReady) {
 			return false;
 		}
@@ -242,9 +239,7 @@ namespace F4R_Upscaling
 		ID3D11ShaderResourceView* providerOutputView = nullptr;
 #if F4R_HAS_DLSS
 		if (settings.method == Method::DLSS) {
-			if (!seamColor || !seamColor->resource || !seamColor->srv ||
-				!seamMotion || !seamDepth ||
-				!dlssOutputTexture || !dlssOutputTexture->resource || !dlssOutputTexture->srv) {
+			if (!seamColor || !seamColor->resource || !seamColor->srv || !seamMotion || !seamDepth || !dlssOutputTexture || !dlssOutputTexture->resource || !dlssOutputTexture->srv) {
 				return recoverSpatialOrFail();
 			}
 			if (!Streamline::GetSingleton().Evaluate(
@@ -263,10 +258,7 @@ namespace F4R_Upscaling
 #endif
 #if F4R_HAS_FSR3
 		if (settings.method == Method::FSR3) {
-			if (!fidelityFX || !seamColor || !seamColor->resource ||
-				!seamDepth || !seamDepth->resource ||
-				!seamMotion || !seamMotion->resource ||
-				!fsrOutputTexture || !fsrOutputTexture->resource) {
+			if (!fidelityFX || !seamColor || !seamColor->resource || !seamDepth || !seamDepth->resource || !seamMotion || !seamMotion->resource || !fsrOutputTexture || !fsrOutputTexture->resource) {
 				return recoverSpatialOrFail();
 			}
 			providerOutput = fidelityFX->Apply(
@@ -282,10 +274,7 @@ namespace F4R_Upscaling
 #endif
 #if F4R_HAS_XESS
 		if (settings.method == Method::XeSS) {
-			if (!seamColor || !seamColor->resource ||
-				!seamMotion || !seamMotion->resource ||
-				!seamDepth || !seamDepth->resource ||
-				!xessOutputTexture || !xessOutputTexture->resource || !xessOutputTexture->srv) {
+			if (!seamColor || !seamColor->resource || !seamMotion || !seamMotion->resource || !seamDepth || !seamDepth->resource || !xessOutputTexture || !xessOutputTexture->resource || !xessOutputTexture->srv) {
 				return recoverSpatialOrFail();
 			}
 			if (!XeSS::GetSingleton().Execute(
@@ -310,8 +299,10 @@ namespace F4R_Upscaling
 		if (settings.method != Method::FSR3 &&
 			settings.sharpness > 0.0f &&
 			providerOutputView &&
-			seamSharpenTexture && seamSharpenTexture->uav &&
-			rcasShader && rcasCB) {
+			seamSharpenTexture &&
+			seamSharpenTexture->uav &&
+			rcasShader &&
+			rcasCB) {
 			const float sharpness = std::clamp(settings.sharpness, 0.0f, 1.0f);
 			detail::RCASConstants constants{};
 			constants.sharpness = std::exp2(2.0f * sharpness - 2.0f);

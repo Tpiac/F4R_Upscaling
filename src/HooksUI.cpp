@@ -31,9 +31,7 @@ namespace F4R_Upscaling
 	{
 		{
 			if (!g_originalPipboyMenu_Render) {
-				const auto addr = IsOG()
-					? REL::Relocation{ REL::Id<>{ 1189309 } }.GetAddress()
-					: REL::Relocation{ REL::Id<>{ 2222566 } }.GetAddress();
+				const auto addr = IsOG() ? REL::Relocation{ REL::Id<>{ 1189309 } }.GetAddress() : REL::Relocation{ REL::Id<>{ 2222566 } }.GetAddress();
 				g_originalPipboyMenu_Render = reinterpret_cast<PipboyMenu_RenderFunc*>(addr);
 				InstallDetour(
 					reinterpret_cast<void**>(&g_originalPipboyMenu_Render),

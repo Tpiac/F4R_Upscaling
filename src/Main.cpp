@@ -207,7 +207,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
 	std::unique_ptr<const REX::Logging::IFormatter> formatter = std::make_unique<F4RFormatter>();
 	auto logger =
-		std::make_shared<REX::Logging::Logger>(std::string(F4R_MODULE_NAME), REX::NotNull{std::move(formatter)});
+		std::make_shared<REX::Logging::Logger>(std::string(F4R_MODULE_NAME), REX::NotNull{ std::move(formatter) });
 	F4R_Upscaling::g_logger = logger;
 
 	logger->SetFlushLevel(REX::Logging::Level::Information);
@@ -219,7 +219,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 	setupOptions.useHooks = false;
 	setupOptions.useTrampoline = true;
 	setupOptions.trampolineSize = 1024;
-	F4SE::Setup(REX::NotNull{a_f4se}, std::move(setupOptions));
+	F4SE::Setup(REX::NotNull{ a_f4se }, std::move(setupOptions));
 
 	LoadConfig();
 

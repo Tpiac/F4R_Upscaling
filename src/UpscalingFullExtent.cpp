@@ -345,13 +345,12 @@ namespace F4R_Upscaling
 			return false;
 		}
 		auto* countSlot = *reinterpret_cast<void**>(
-			reinterpret_cast<std::uint8_t*>(*managerSlot) + kDeferredScatterCountOffset +
-			kDeferredScatterArrayStride);
+			reinterpret_cast<std::uint8_t*>(*managerSlot) + kDeferredScatterCountOffset + kDeferredScatterArrayStride);
 		if (!countSlot) {
 			return false;
 		}
 		const bool result = *reinterpret_cast<const int*>(
-			reinterpret_cast<std::uint8_t*>(countSlot) + kDeferredScatterPendingOffset) > 0;
+								reinterpret_cast<std::uint8_t*>(countSlot) + kDeferredScatterPendingOffset) > 0;
 		return result;
 	}
 

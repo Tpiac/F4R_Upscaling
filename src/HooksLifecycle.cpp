@@ -65,9 +65,7 @@ namespace F4R_Upscaling
 	{
 		{
 			if (!g_originalImageSpace_RestoreDynamicResolution) {
-				const auto addr = (IsAE() || IsNG())
-					? REL::Relocation{ REL::Id<>{ 0x235FF2 } }.GetAddress()
-					: REL::Relocation{ REL::Id<>{ 587723 } }.GetAddress();
+				const auto addr = (IsAE() || IsNG()) ? REL::Relocation{ REL::Id<>{ 0x235FF2 } }.GetAddress() : REL::Relocation{ REL::Id<>{ 587723 } }.GetAddress();
 				g_originalImageSpace_RestoreDynamicResolution = reinterpret_cast<ImageSpace_RestoreDynamicResolutionFunc*>(addr);
 				InstallDetour(
 					reinterpret_cast<void**>(&g_originalImageSpace_RestoreDynamicResolution),
@@ -77,4 +75,3 @@ namespace F4R_Upscaling
 		}
 	}
 }
-

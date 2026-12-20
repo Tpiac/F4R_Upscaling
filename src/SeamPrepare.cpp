@@ -27,8 +27,8 @@ namespace
 	class OutputMergerScope
 	{
 	public:
-		explicit OutputMergerScope(ID3D11DeviceContext* a_context) :
-			context(a_context)
+		explicit OutputMergerScope(ID3D11DeviceContext* a_context)
+			: context(a_context)
 		{
 			if (!context) {
 				return;
@@ -215,8 +215,7 @@ namespace F4R_Upscaling
 				}
 			}
 		}
-		if (!edgeClampTexture || !edgeClampTexture->rtv ||
-			stale(edgeClampTexture, a_width, a_height, a_colorTextureFormat, false)) {
+		if (!edgeClampTexture || !edgeClampTexture->rtv || stale(edgeClampTexture, a_width, a_height, a_colorTextureFormat, false)) {
 			edgeClampTexture.reset();
 			edgeClampTexture = std::make_unique<Texture2D>();
 			D3D11_TEXTURE2D_DESC clampDesc{};
@@ -457,11 +456,7 @@ namespace F4R_Upscaling
 		if (!rendererData || !ctx || a_width < 1 || a_height < 1) {
 			return false;
 		}
-		if (!seamPrepareShader || !seamPrepareCB ||
-			!seamColor || !seamColor->srv || !seamColor->uav ||
-			!seamDepth || !seamDepth->srv || !seamDepth->uav ||
-			!seamMotion || !seamMotion->srv || !seamMotion->uav ||
-			!seamTransparency || !seamTransparency->srv || !seamTransparency->uav) {
+		if (!seamPrepareShader || !seamPrepareCB || !seamColor || !seamColor->srv || !seamColor->uav || !seamDepth || !seamDepth->srv || !seamDepth->uav || !seamMotion || !seamMotion->srv || !seamMotion->uav || !seamTransparency || !seamTransparency->srv || !seamTransparency->uav) {
 			return false;
 		}
 
@@ -513,11 +508,7 @@ namespace F4R_Upscaling
 		if (!rendererData || !ctx || a_width < 1 || a_height < 1) {
 			return false;
 		}
-		if (!mvFixShader || !seamMvFixCB || !seamViewDepthCB ||
-			!seamColor || !seamColor->uav ||
-			!seamDepth || !seamDepth->uav ||
-			!seamMotion || !seamMotion->uav ||
-			!seamTransparency) {
+		if (!mvFixShader || !seamMvFixCB || !seamViewDepthCB || !seamColor || !seamColor->uav || !seamDepth || !seamDepth->uav || !seamMotion || !seamMotion->uav || !seamTransparency) {
 			if (ShouldLogOnce("mvfix-inputs-missing")) {
 				F4R_Upscaling::g_logger->LogWarning("MVFix: shaders or seam outputs unavailable, keeping the current inputs");
 			}
@@ -565,16 +556,16 @@ namespace F4R_Upscaling
 	bool Upscaling::PrepareProviderInputs(std::uint32_t a_width, std::uint32_t a_height, Method a_method)
 	{
 		switch (a_method) {
-		case Method::DLSS:
-		case Method::XeSS:
-			if (!DispatchInputPrepare(a_width, a_height)) {
+			case Method::DLSS:
+			case Method::XeSS:
+				if (!DispatchInputPrepare(a_width, a_height)) {
+					return false;
+				}
+				return PrepareMvFixInputs(a_width, a_height);
+			case Method::FSR3:
+				return DispatchInputPrepare(a_width, a_height);
+			default:
 				return false;
-			}
-			return PrepareMvFixInputs(a_width, a_height);
-		case Method::FSR3:
-			return DispatchInputPrepare(a_width, a_height);
-		default:
-			return false;
 		}
 	}
 }

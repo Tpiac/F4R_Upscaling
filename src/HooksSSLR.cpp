@@ -87,4 +87,3 @@ namespace F4R_Upscaling
 		}
 	}
 }
-

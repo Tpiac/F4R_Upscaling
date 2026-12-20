@@ -31,9 +31,7 @@ namespace F4R_Upscaling
 	{
 		{
 			if (!g_originalLensFlare_Render) {
-				const auto addr = (IsAE() || IsNG())
-					? REL::Relocation{ REL::Id<>{ 2317547 } }.GetAddress()
-					: REL::Relocation{ REL::Id<>{ 676108 } }.GetAddress();
+				const auto addr = (IsAE() || IsNG()) ? REL::Relocation{ REL::Id<>{ 2317547 } }.GetAddress() : REL::Relocation{ REL::Id<>{ 676108 } }.GetAddress();
 				g_originalLensFlare_Render = reinterpret_cast<LensFlare_RenderFunc*>(addr);
 				InstallDetour(
 					reinterpret_cast<void**>(&g_originalLensFlare_Render),

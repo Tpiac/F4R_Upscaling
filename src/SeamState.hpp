@@ -7,8 +7,8 @@ namespace F4R_Upscaling
 	class SavedPipelineState
 	{
 	public:
-		explicit SavedPipelineState(ID3D11DeviceContext* a_context) :
-			context(a_context)
+		explicit SavedPipelineState(ID3D11DeviceContext* a_context)
+			: context(a_context)
 		{
 			if (!context) {
 				return;

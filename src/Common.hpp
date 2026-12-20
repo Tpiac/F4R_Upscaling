@@ -254,7 +254,7 @@ namespace F4R_Upscaling
 		M = 3
 	};
 
-enum class QualityMode : std::int32_t
+	enum class QualityMode : std::int32_t
 	{
 		Native = 0,
 		Quality = 1,
@@ -440,9 +440,9 @@ namespace F4R_Upscaling
 
 	struct FullResRenderScope
 	{
-		explicit FullResRenderScope(bool a_active) noexcept :
-			manager(a_active ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr),
-			state(a_active ? RE::BSGraphics::State::GetSingleton() : nullptr)
+		explicit FullResRenderScope(bool a_active) noexcept
+			: manager(a_active ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr),
+			  state(a_active ? RE::BSGraphics::State::GetSingleton() : nullptr)
 		{
 			saved = UnscaledPassState::Capture(manager, state);
 			UnscaledPassState{}.Apply(manager, state);

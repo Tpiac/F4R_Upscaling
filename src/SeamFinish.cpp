@@ -56,8 +56,7 @@ namespace F4R_Upscaling
 
 	void Upscaling::OverrideVatsMask()
 	{
-		if (!vatsMaskWritten || vatsMaskOverridden || !vatsMaskTarget || !vatsMaskTarget->resource ||
-			!vatsMaskTarget->srv || !vatsMaskTarget->rtv) {
+		if (!vatsMaskWritten || vatsMaskOverridden || !vatsMaskTarget || !vatsMaskTarget->resource || !vatsMaskTarget->srv || !vatsMaskTarget->rtv) {
 			return;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
@@ -106,8 +105,8 @@ namespace F4R_Upscaling
 		}
 		ResetJitterOffsets(*state);
 		state->SetTAAState(!providerOutputLatched ?
-			RE::BSGraphics::TAA_STATE::Enabled :
-			RE::BSGraphics::TAA_STATE::Disabled);
+							   RE::BSGraphics::TAA_STATE::Enabled :
+							   RE::BSGraphics::TAA_STATE::Disabled);
 	}
 
 	void Upscaling::ReleaseSeamResources()

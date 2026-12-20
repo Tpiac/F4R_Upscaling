@@ -72,8 +72,7 @@ namespace F4R_Upscaling
 		auto& motionTarget = rendererData->renderTargets[motionSlot];
 		auto& materialTarget = rendererData->renderTargets[materialSlot];
 
-		if (!fullscreenTriangleVS || !depthRefractionShader || !chainTargetsShader || !seamResolveCB ||
-			!seamLinearClamp || !seamRasterizer || !seamBlend || !seamDepthWriteState) {
+		if (!fullscreenTriangleVS || !depthRefractionShader || !chainTargetsShader || !seamResolveCB || !seamLinearClamp || !seamRasterizer || !seamBlend || !seamDepthWriteState) {
 			return;
 		}
 
@@ -155,9 +154,7 @@ namespace F4R_Upscaling
 
 		const auto splitScreenIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_DEPTH_OF_FIELD_SPLIT_SCREEN);
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		auto* splitScreenEffect = imageSpaceManager && imageSpaceManager->effectList.size() > splitScreenIndex
-			? imageSpaceManager->effectList[splitScreenIndex]
-			: nullptr;
+		auto* splitScreenEffect = imageSpaceManager && imageSpaceManager->effectList.size() > splitScreenIndex ? imageSpaceManager->effectList[splitScreenIndex] : nullptr;
 		if (splitScreenEffect && splitScreenEffect->IsActive()) {
 			if (aboveWaterStencilShader && seamStencilWriteState && chainStencilSRV && a_depthTarget.dsView[0]) {
 				auto* dsv = reinterpret_cast<ID3D11DepthStencilView*>(a_depthTarget.dsView[0]);
@@ -182,9 +179,7 @@ namespace F4R_Upscaling
 
 		const auto vatsIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_VATS_TARGET);
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		auto* vatsEffect = imageSpaceManager && imageSpaceManager->effectList.size() > vatsIndex
-			? imageSpaceManager->effectList[vatsIndex]
-			: nullptr;
+		auto* vatsEffect = imageSpaceManager && imageSpaceManager->effectList.size() > vatsIndex ? imageSpaceManager->effectList[vatsIndex] : nullptr;
 		auto* vatsSourceSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[a_vatsSlot].srView);
 		const bool vats = vatsEffect && vatsEffect->IsActive() && vatsSourceSRV && vatsMaskTarget && vatsMaskTarget->rtv;
 

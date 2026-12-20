@@ -386,7 +386,7 @@ namespace F4R_Upscaling
 
 		options.dlaaPreset = options.qualityPreset = options.balancedPreset =
 			options.performancePreset = options.ultraPerformancePreset =
-			options.ultraQualityPreset = preset;
+				options.ultraQualityPreset = preset;
 
 		if (!slDLSSSetOptions) {
 			F4R_Upscaling::g_logger->LogError("DLSS: slDLSSSetOptions is unavailable");

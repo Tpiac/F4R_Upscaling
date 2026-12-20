@@ -21,7 +21,7 @@ namespace
 	}
 
 	inline std::uintptr_t ResolveAddr(const REL::IId& a_ogId, std::ptrdiff_t a_ogSub,
-	                                  const REL::IId& a_aeId, std::ptrdiff_t a_aeSub)
+		const REL::IId& a_aeId, std::ptrdiff_t a_aeSub)
 	{
 		if (IsAE() || IsNG()) {
 			return GetAEAddr(a_aeId, a_aeSub);

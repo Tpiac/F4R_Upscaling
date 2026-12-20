@@ -61,7 +61,7 @@ namespace F4R_Upscaling
 					   ui->IsMenuOpen<RE::PauseMenu>().value_or(false);
 			}
 
-			using GetRenderPassesFunc = RE::BSShaderProperty::RenderPassArray* (*)(RE::BSShaderProperty * a_property,
+			using GetRenderPassesFunc = RE::BSShaderProperty::RenderPassArray* (*)(RE::BSShaderProperty* a_property,
 				RE::BSGeometry* a_geometry,
 				std::uint32_t a_renderMode,
 				RE::BSShaderAccumulator* a_accumulator);
@@ -196,9 +196,7 @@ namespace F4R_Upscaling
 			}
 
 			if (!g_originalPlayerUpdate) {
-				const auto addr = IsOG()
-					? REL::Relocation{ REL::Id<>{ kPlayerUpdateID_OG } }.GetAddress()
-					: REL::Relocation{ REL::Id<>{ kPlayerUpdateID_NG } }.GetAddress();
+				const auto addr = IsOG() ? REL::Relocation{ REL::Id<>{ kPlayerUpdateID_OG } }.GetAddress() : REL::Relocation{ REL::Id<>{ kPlayerUpdateID_NG } }.GetAddress();
 				g_originalPlayerUpdate = reinterpret_cast<PlayerUpdateFunc>(addr);
 				InstallDetour(
 					reinterpret_cast<void**>(&g_originalPlayerUpdate),

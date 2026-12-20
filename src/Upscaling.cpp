@@ -138,7 +138,7 @@ namespace F4R_Upscaling
 			}
 		}
 
-auto method = settings.method;
+		auto method = settings.method;
 		upsclEnabled = false;
 		if (method == Method::Off) {
 			if (wasUpsclEnabled || fxaaStateSaved || samplerBiasActive) {
@@ -156,7 +156,7 @@ auto method = settings.method;
 					settings.method = lastWorkingMethod;
 					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
 					dlssUnsupportedLogged = true;
-method = settings.method;
+					method = settings.method;
 					resetHistory = true;
 				}
 			}
