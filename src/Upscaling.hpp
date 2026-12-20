@@ -2,6 +2,7 @@
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 
@@ -22,14 +23,6 @@ namespace F4R_Upscaling
 			CompositePrimary,
 			CompositeSecondary,
 			Count
-		};
-
-		struct PassResolutionSnapshot
-		{
-			float widthScale = 1.0f;
-			float heightScale = 1.0f;
-			bool active = false;
-			bool viewportDefault = false;
 		};
 
 		[[nodiscard]] static Upscaling& GetSingleton();
@@ -285,7 +278,7 @@ namespace F4R_Upscaling
 		float priorScaledHeightRatio = -1.0f;
 		std::uint32_t scaledTargetScreenWidth = 0;
 		std::uint32_t scaledTargetScreenHeight = 0;
-		PassResolutionSnapshot savedPassResolution{};
+		UnscaledPassState savedPassResolution{};
 
 		std::unique_ptr<Texture2D> fullExtentDepthTexture;
 		ID3D11ComputeShader* fullExtentDepthShader = nullptr;
@@ -329,7 +322,7 @@ namespace F4R_Upscaling
 			std::uint32_t a_vatsSlot);
 		void ApplyScaledTargetMetadata(bool a_takeSnapshot);
 		void ApplyExtentOverride(bool a_takeMetadataSnapshot);
-		void SwapBoundSRVsToProxy(ID3D11DeviceContext* a_ctx);
+		void SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve);
 		void ReleaseProxyTargets();
 		void ReleasePooledSSLRTexture();
 		void RestoreFullRenderTargetMetadata();

@@ -84,13 +84,7 @@ namespace F4R_Upscaling
 				ctx->CopySubresourceRegion(hbaoTargets[idx]->resource, 0, 0, 0, 0, hbaoBackedUp[idx].texture, 0, &seedBox);
 			}
 		}
-		ID3D11ShaderResourceView* boundPS[kProxySRVSlotCount]{};
-		ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundPS);
-		for (std::uint32_t slot = 0; slot < kProxySRVSlotCount; slot++) {
-			auto* current = boundPS[slot];
-			if (!current) {
-				continue;
-			}
+		SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
 			for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
 				std::uint32_t idx = detail::kScaledTargets[k];
 				if (idx >= rendererData->renderTargets.size()) {
@@ -98,17 +92,13 @@ namespace F4R_Upscaling
 				}
 				auto* lowSRV = hbaoTargets[idx] ? hbaoTargets[idx]->srv : nullptr;
 				auto* fullSRV = hbaoMapped[idx] ? hbaoBackedUp[idx].srView : nullptr;
-				if (fullSRV && lowSRV && current == fullSRV) {
-					ctx->PSSetShaderResources(slot, 1, &lowSRV);
-					break;
+				if (fullSRV && lowSRV && a_bound == fullSRV) {
+					return lowSRV;
 				}
 			}
-			current->Release();
-		}
-		savedPassResolution.widthScale = GetDynamicWidthRatio(rtMgr);
-		savedPassResolution.heightScale = GetDynamicHeightRatio(rtMgr);
-		savedPassResolution.active = IsDynamicResolutionActivated(rtMgr);
-		savedPassResolution.viewportDefault = IsDynamicViewportDefault(rtMgr);
+			return nullptr;
+		});
+		savedPassResolution = UnscaledPassState::Capture(&rtMgr, nullptr);
 		ApplyScaledTargetMetadata(true);
 		DropDynamicResolutionToFullExtent(rtMgr);
 		SetDynamicViewportDefault(rtMgr, false);
@@ -127,13 +117,7 @@ namespace F4R_Upscaling
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		if (ctx && rendererData) {
-			ID3D11ShaderResourceView* boundPS[kProxySRVSlotCount]{};
-			ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundPS);
-			for (std::uint32_t slot = 0; slot < kProxySRVSlotCount; slot++) {
-				auto* current = boundPS[slot];
-				if (!current) {
-					continue;
-				}
+			SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
 				for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
 					std::uint32_t idx = detail::kScaledTargets[k];
 					if (idx >= rendererData->renderTargets.size()) {
@@ -141,13 +125,12 @@ namespace F4R_Upscaling
 					}
 					auto* lowSRV = (hbaoMapped[idx] && hbaoTargets[idx]) ? hbaoTargets[idx]->srv : nullptr;
 					auto* fullSRV = hbaoMapped[idx] ? hbaoBackedUp[idx].srView : nullptr;
-					if (lowSRV && fullSRV && current == lowSRV) {
-						ctx->PSSetShaderResources(slot, 1, &fullSRV);
-						break;
+					if (lowSRV && fullSRV && a_bound == lowSRV) {
+						return fullSRV;
 					}
 				}
-				current->Release();
-			}
+				return nullptr;
+			});
 		}
 		if (rendererData) {
 			for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {

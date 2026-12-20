@@ -229,10 +229,7 @@ namespace F4R_Upscaling
 
 		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, &savedPassDSV);
 
-		savedPassResolution.widthScale = GetDynamicWidthRatio(a_rtMgr);
-		savedPassResolution.heightScale = GetDynamicHeightRatio(a_rtMgr);
-		savedPassResolution.active = IsDynamicResolutionActivated(a_rtMgr);
-		savedPassResolution.viewportDefault = IsDynamicViewportDefault(a_rtMgr);
+		savedPassResolution = UnscaledPassState::Capture(&a_rtMgr, nullptr);
 		ApplyExtentOverride(true);
 		scaledTargetsOverridden = true;
 
@@ -262,7 +259,7 @@ namespace F4R_Upscaling
 		}
 	}
 
-	void Upscaling::SwapBoundSRVsToProxy(ID3D11DeviceContext* a_ctx)
+	void Upscaling::SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve)
 	{
 		if (!a_ctx) {
 			return;
@@ -273,13 +270,8 @@ namespace F4R_Upscaling
 			if (!boundSRVs[slot]) {
 				continue;
 			}
-			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-				auto* originalSRV = reinterpret_cast<ID3D11ShaderResourceView*>(fullScaledTargets[i].srView);
-				auto* proxySRV = reinterpret_cast<ID3D11ShaderResourceView*>(scaledProxies[i].srView);
-				if (originalSRV && proxySRV && boundSRVs[slot] == originalSRV) {
-					a_ctx->PSSetShaderResources(slot, 1, &proxySRV);
-					break;
-				}
+			if (auto* replacement = a_resolve(boundSRVs[slot])) {
+				a_ctx->PSSetShaderResources(slot, 1, &replacement);
 			}
 			boundSRVs[slot]->Release();
 		}
@@ -304,7 +296,16 @@ namespace F4R_Upscaling
 
 		ApplyScaledTargetMetadata(a_takeMetadataSnapshot);
 
-		SwapBoundSRVsToProxy(ctx);
+		SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
+			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
+				auto* originalSRV = reinterpret_cast<ID3D11ShaderResourceView*>(fullScaledTargets[i].srView);
+				auto* proxySRV = reinterpret_cast<ID3D11ShaderResourceView*>(scaledProxies[i].srView);
+				if (originalSRV && proxySRV && a_bound == originalSRV) {
+					return proxySRV;
+				}
+			}
+			return nullptr;
+		});
 
 		DropDynamicResolutionToFullExtent(rtMgr);
 		SetDynamicViewportDefault(rtMgr, false);
@@ -391,22 +392,16 @@ namespace F4R_Upscaling
 		}
 
 		if (ctx) {
-			ID3D11ShaderResourceView* boundSRVs[kProxySRVSlotCount] = {};
-			ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundSRVs);
-			for (std::uint32_t slot = 0; slot < kProxySRVSlotCount; ++slot) {
-				if (!boundSRVs[slot]) {
-					continue;
-				}
+			SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
 				for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
 					auto* originalSRV = reinterpret_cast<ID3D11ShaderResourceView*>(fullScaledTargets[i].srView);
 					auto* proxySRV = reinterpret_cast<ID3D11ShaderResourceView*>(scaledProxies[i].srView);
-					if (originalSRV && proxySRV && boundSRVs[slot] == proxySRV) {
-						ctx->PSSetShaderResources(slot, 1, &originalSRV);
-						break;
+					if (originalSRV && proxySRV && a_bound == proxySRV) {
+						return originalSRV;
 					}
 				}
-				boundSRVs[slot]->Release();
-			}
+				return nullptr;
+			});
 		}
 
 		a_rtMgr.SetDynamicResolutionState(savedPassResolution.widthScale, savedPassResolution.heightScale, savedPassResolution.active);
