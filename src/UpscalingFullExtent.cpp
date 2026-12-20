@@ -23,8 +23,8 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		const std::uint32_t renderW = static_cast<std::uint32_t>(static_cast<float>(screenW) * scaledTargetWidthRatio);
-		const std::uint32_t renderH = static_cast<std::uint32_t>(static_cast<float>(screenH) * scaledTargetHeightRatio);
+		const std::uint32_t renderW = ScaledExtent(screenW, scaledTargetWidthRatio);
+		const std::uint32_t renderH = ScaledExtent(screenH, scaledTargetHeightRatio);
 		if (renderW < 1 || renderH < 1) {
 			return false;
 		}

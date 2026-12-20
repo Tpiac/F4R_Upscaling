@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -83,6 +84,14 @@ namespace F4R_Upscaling
 		}
 		loggedKeys.emplace(a_key);
 		return true;
+	}
+
+	[[nodiscard]] inline std::uint32_t ScaledExtent(std::uint32_t a_extent, float a_scale) noexcept
+	{
+		if (!std::isfinite(a_scale) || a_scale <= 0.0f) {
+			return 0;
+		}
+		return static_cast<std::uint32_t>(static_cast<float>(a_extent) * a_scale);
 	}
 
 	inline bool IsAE()

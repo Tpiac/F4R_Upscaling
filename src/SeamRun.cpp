@@ -177,8 +177,8 @@ namespace F4R_Upscaling
 		}
 		providerOutputLatched = false;
 
-		std::uint32_t renderW = static_cast<std::uint32_t>(static_cast<float>(state->screenWidth) * currentScale);
-		std::uint32_t renderH = static_cast<std::uint32_t>(static_cast<float>(state->screenHeight) * currentScale);
+		std::uint32_t renderW = ScaledExtent(state->screenWidth, currentScale);
+		std::uint32_t renderH = ScaledExtent(state->screenHeight, currentScale);
 		if (renderW < 1) {
 			renderW = 1;
 		}

@@ -265,7 +265,7 @@ method = settings.method;
 
 		{
 			std::int32_t displayWidth = static_cast<std::int32_t>(state.screenWidth);
-			std::int32_t renderWidth = static_cast<std::int32_t>(static_cast<float>(displayWidth) * currentScale);
+			std::int32_t renderWidth = static_cast<std::int32_t>(ScaledExtent(state.screenWidth, currentScale));
 			if (renderWidth < 1) {
 				renderWidth = 1;
 			}
@@ -298,8 +298,8 @@ method = settings.method;
 			DropDynamicResolutionToFullExtent(rtMgr);
 		}
 		else if (state.screenWidth >= 1 && state.screenHeight >= 1) {
-			std::uint32_t snapW = static_cast<std::uint32_t>(static_cast<float>(state.screenWidth) * currentScale);
-			std::uint32_t snapH = static_cast<std::uint32_t>(static_cast<float>(state.screenHeight) * currentScale);
+			std::uint32_t snapW = ScaledExtent(state.screenWidth, currentScale);
+			std::uint32_t snapH = ScaledExtent(state.screenHeight, currentScale);
 			if (snapW < 1) {
 				snapW = 1;
 			}

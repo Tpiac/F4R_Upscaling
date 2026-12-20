@@ -112,8 +112,8 @@ namespace F4R_Upscaling
 
 			D3D11_TEXTURE2D_DESC texDesc{};
 			reinterpret_cast<ID3D11Texture2D*>(original.texture)->GetDesc(&texDesc);
-			texDesc.Width = static_cast<std::uint32_t>(static_cast<float>(texDesc.Width) * a_widthRatio);
-			texDesc.Height = static_cast<std::uint32_t>(static_cast<float>(texDesc.Height) * a_heightRatio);
+			texDesc.Width = ScaledExtent(texDesc.Width, a_widthRatio);
+			texDesc.Height = ScaledExtent(texDesc.Height, a_heightRatio);
 			if (texDesc.Width < 1 || texDesc.Height < 1) {
 				ReleaseScaledTargets();
 				return;

@@ -229,8 +229,8 @@ namespace F4R_Upscaling
 			}
 			D3D11_TEXTURE2D_DESC liveDesc{};
 			liveTex->GetDesc(&liveDesc);
-			std::uint32_t lowWidth = static_cast<std::uint32_t>(static_cast<float>(liveDesc.Width) * widthRatio);
-			std::uint32_t lowHeight = static_cast<std::uint32_t>(static_cast<float>(liveDesc.Height) * heightRatio);
+			std::uint32_t lowWidth = ScaledExtent(liveDesc.Width, widthRatio);
+			std::uint32_t lowHeight = ScaledExtent(liveDesc.Height, heightRatio);
 			if (lowWidth < 1) {
 				lowWidth = 1;
 			}
