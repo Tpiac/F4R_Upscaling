@@ -246,9 +246,7 @@ namespace F4R_Upscaling
 		constants.motionVectorsJittered = sl::Boolean::eFalse;
 
 		if (!AcquireFrameToken()) {
-			static bool tokenLogged = false;
-			if (!tokenLogged) {
-				tokenLogged = true;
+			if (ShouldLogOnce("streamline-token-failed-update-constants")) {
 				F4R_Upscaling::g_logger->LogError("Frame token acquisition failed");
 			}
 			return;
@@ -256,9 +254,7 @@ namespace F4R_Upscaling
 
 		sl::Result res = slSetConstants(constants, *frameToken, viewport);
 		if (res != sl::Result::eOk) {
-			static bool constantsLogged = false;
-			if (!constantsLogged) {
-				constantsLogged = true;
+			if (ShouldLogOnce("streamline-set-constants-rejected")) {
 				F4R_Upscaling::g_logger->LogError("slSetConstants rejected the frame constants (result={})", static_cast<int>(res));
 			}
 		}
@@ -349,9 +345,7 @@ namespace F4R_Upscaling
 		QualityMode a_qualityMode)
 	{
 		if (!AcquireFrameToken()) {
-			static bool tokenLogged = false;
-			if (!tokenLogged) {
-				tokenLogged = true;
+			if (ShouldLogOnce("streamline-token-failed-dlss-evaluate")) {
 				F4R_Upscaling::g_logger->LogError("Frame token acquisition failed");
 			}
 			return false;
@@ -400,9 +394,7 @@ namespace F4R_Upscaling
 		}
 		sl::Result res = slDLSSSetOptions(viewport, options);
 		if (res != sl::Result::eOk) {
-			static bool optionsLogged = false;
-			if (!optionsLogged) {
-				optionsLogged = true;
+			if (ShouldLogOnce("streamline-dlss-options-rejected")) {
 				F4R_Upscaling::g_logger->LogCritical("DLSS options were rejected (result={})", static_cast<int>(res));
 			}
 			return false;
@@ -442,9 +434,7 @@ namespace F4R_Upscaling
 
 		res = slSetTagForFrame(*frameToken, viewport, tags.data(), tagCount, ctx);
 		if (res != sl::Result::eOk) {
-			static bool tagLogged = false;
-			if (!tagLogged) {
-				tagLogged = true;
+			if (ShouldLogOnce("streamline-set-tag-failed")) {
 				F4R_Upscaling::g_logger->LogError("slSetTagForFrame failed (result={})", static_cast<int>(res));
 			}
 			return false;
@@ -453,21 +443,13 @@ namespace F4R_Upscaling
 		std::array<const sl::BaseStructure*, 1> inputs = { &viewport };
 		res = slEvaluateFeature(sl::kFeatureDLSS, *frameToken, inputs.data(), static_cast<std::uint32_t>(inputs.size()), ctx);
 		if (res != sl::Result::eOk) {
-			static bool evalLogged = false;
-			if (!evalLogged) {
-				evalLogged = true;
+			if (ShouldLogOnce("streamline-evaluate-failed")) {
 				F4R_Upscaling::g_logger->LogError("slEvaluateFeature failed (result={})", static_cast<int>(res));
 			}
 			return false;
 		}
 
-		ID3D11Buffer* nullCB = nullptr;
-		std::array<ID3D11UnorderedAccessView*, 8> nullUAVs{};
-		std::array<ID3D11ShaderResourceView*, 16> nullSRVs{};
-		ctx->CSSetConstantBuffers(0, 1, &nullCB);
-		ctx->CSSetUnorderedAccessViews(0, static_cast<UINT>(nullUAVs.size()), nullUAVs.data(), nullptr);
-		ctx->CSSetShaderResources(0, static_cast<UINT>(nullSRVs.size()), nullSRVs.data());
-		ctx->CSSetShader(nullptr, nullptr, 0);
+		UnbindComputePipeline(ctx, 16, 8, 1);
 		return true;
 	}
 }

@@ -434,9 +434,7 @@ namespace F4R_Upscaling
 
 		const xess_result_t result = xessD3D12Execute(context, list, &exec);
 		if (result != XESS_RESULT_SUCCESS) {
-			static bool executeLogged = false;
-			if (!executeLogged) {
-				executeLogged = true;
+			if (ShouldLogOnce("xess-execute-failed")) {
 				F4R_Upscaling::g_logger->LogError("xessD3D12Execute failed ({})", XeSSResultToString(result));
 			}
 		}
@@ -475,9 +473,7 @@ namespace F4R_Upscaling
 
 		IDXGIResource1* dxgiResource = nullptr;
 		if (FAILED(a_source->QueryInterface(IID_PPV_ARGS(&dxgiResource))) || !dxgiResource) {
-			static bool interfaceLogged = false;
-			if (!interfaceLogged) {
-				interfaceLogged = true;
+			if (ShouldLogOnce("xess-shared-input-not-dxgi")) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS: shared input is not a DXGI resource");
 			}
 			return nullptr;
@@ -487,9 +483,7 @@ namespace F4R_Upscaling
 		HRESULT hr = dxgiResource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &sharedHandle);
 		dxgiResource->Release();
 		if (FAILED(hr)) {
-			static bool handleLogged = false;
-			if (!handleLogged) {
-				handleLogged = true;
+			if (ShouldLogOnce("xess-create-shared-handle-failed")) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS: CreateSharedHandle(input) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			}
 			return nullptr;
@@ -498,9 +492,7 @@ namespace F4R_Upscaling
 		hr = device->OpenSharedHandle(sharedHandle, IID_PPV_ARGS(&input.resource12));
 		Platform::CloseNativeHandle(sharedHandle);
 		if (FAILED(hr) || !input.resource12) {
-			static bool openLogged = false;
-			if (!openLogged) {
-				openLogged = true;
+			if (ShouldLogOnce("xess-open-shared-handle-failed")) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS: OpenSharedHandle(input) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			}
 			input.resource12 = nullptr;

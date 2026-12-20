@@ -1,13 +1,19 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <functional>
+#include <iterator>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #ifndef NOMINMAX
@@ -49,6 +55,35 @@ namespace F4R_Upscaling
 	}
 
 	inline constexpr std::array<float, 4> kClearZero{ 0.0f, 0.0f, 0.0f, 0.0f };
+
+	inline void UnbindComputePipeline(ID3D11DeviceContext* a_context, std::uint32_t a_numSRVs, std::uint32_t a_numUAVs, std::uint32_t a_numCBs)
+	{
+		if (!a_context) {
+			return;
+		}
+		ID3D11ShaderResourceView* nullSRVs[16] = {};
+		ID3D11UnorderedAccessView* nullUAVs[8] = {};
+		ID3D11Buffer* nullCBs[2] = {};
+		a_numSRVs = std::min(a_numSRVs, static_cast<std::uint32_t>(std::size(nullSRVs)));
+		a_numUAVs = std::min(a_numUAVs, static_cast<std::uint32_t>(std::size(nullUAVs)));
+		a_numCBs = std::min(a_numCBs, static_cast<std::uint32_t>(std::size(nullCBs)));
+		a_context->CSSetShaderResources(0, a_numSRVs, nullSRVs);
+		a_context->CSSetUnorderedAccessViews(0, a_numUAVs, nullUAVs, nullptr);
+		a_context->CSSetConstantBuffers(0, a_numCBs, nullCBs);
+		a_context->CSSetShader(nullptr, nullptr, 0);
+	}
+
+	inline bool ShouldLogOnce(std::string_view a_key)
+	{
+		static std::mutex loggedMutex;
+		static std::set<std::string, std::less<>> loggedKeys;
+		std::scoped_lock lock(loggedMutex);
+		if (loggedKeys.find(a_key) != loggedKeys.end()) {
+			return false;
+		}
+		loggedKeys.emplace(a_key);
+		return true;
+	}
 
 	inline bool IsAE()
 	{

@@ -229,13 +229,7 @@ namespace F4R_Upscaling
 			a_ctx->CSSetShader(a_shader, nullptr, 0);
 			a_ctx->Dispatch(a_groupX, a_groupY, 1);
 
-			ID3D11UnorderedAccessView* nullUav[1] = { nullptr };
-			a_ctx->CSSetUnorderedAccessViews(0, 1, nullUav, nullptr);
-			ID3D11ShaderResourceView* nullSrvs[2] = { nullptr, nullptr };
-			a_ctx->CSSetShaderResources(0, a_numSRVs, nullSrvs);
-			ID3D11Buffer* nullBuf = nullptr;
-			a_ctx->CSSetConstantBuffers(0, 1, &nullBuf);
-			a_ctx->CSSetShader(nullptr, nullptr, 0);
+			UnbindComputePipeline(a_ctx, a_numSRVs, 1, 1);
 		}
 
 		void FillViewDepthConstants(ViewDepthConstants& a_out)

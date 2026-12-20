@@ -501,13 +501,7 @@ namespace F4R_Upscaling
 		ctx->CSSetShader(seamPrepareShader, nullptr, 0);
 		ctx->Dispatch((a_width + kDispatchGroupSize - 1) / kDispatchGroupSize, (a_height + kDispatchGroupSize - 1) / kDispatchGroupSize, 1);
 
-		ID3D11ShaderResourceView* nullSRVs[4] = {};
-		ID3D11UnorderedAccessView* nullUAVs[4] = {};
-		ID3D11Buffer* nullBuffer = nullptr;
-		ctx->CSSetShaderResources(0, 4, nullSRVs);
-		ctx->CSSetUnorderedAccessViews(0, 4, nullUAVs, nullptr);
-		ctx->CSSetConstantBuffers(0, 1, &nullBuffer);
-		ctx->CSSetShader(nullptr, nullptr, 0);
+		UnbindComputePipeline(ctx, 4, 4, 1);
 
 		return true;
 	}
@@ -524,9 +518,7 @@ namespace F4R_Upscaling
 			!seamDepth || !seamDepth->uav ||
 			!seamMotion || !seamMotion->uav ||
 			!seamTransparency) {
-			static bool missingLogged = false;
-			if (!missingLogged) {
-				missingLogged = true;
+			if (ShouldLogOnce("mvfix-inputs-missing")) {
 				F4R_Upscaling::g_logger->LogWarning("MVFix: shaders or seam outputs unavailable, keeping the current inputs");
 			}
 			return false;
@@ -565,13 +557,7 @@ namespace F4R_Upscaling
 		ctx->CSSetShader(mvFixShader, nullptr, 0);
 		ctx->Dispatch((a_width + kDispatchGroupSize - 1) / kDispatchGroupSize, (a_height + kDispatchGroupSize - 1) / kDispatchGroupSize, 1);
 
-		ID3D11ShaderResourceView* nullSRVs[3] = {};
-		ID3D11UnorderedAccessView* nullUAVs[3] = {};
-		ID3D11Buffer* nullBuffers[2] = {};
-		ctx->CSSetShaderResources(0, 3, nullSRVs);
-		ctx->CSSetUnorderedAccessViews(0, 3, nullUAVs, nullptr);
-		ctx->CSSetConstantBuffers(0, 2, nullBuffers);
-		ctx->CSSetShader(nullptr, nullptr, 0);
+		UnbindComputePipeline(ctx, 3, 3, 2);
 
 		return true;
 	}

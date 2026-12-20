@@ -142,9 +142,7 @@ namespace F4R_Upscaling
 			ctx->Draw(3, 0);
 		}
 		else {
-			static bool depthPassLogged = false;
-			if (!depthPassLogged) {
-				depthPassLogged = true;
+			if (ShouldLogOnce("seam-depth-pass-skipped")) {
 				F4R_Upscaling::g_logger->LogWarning("Depth resolve pass skipped: copies={} targets={}",
 					copiesAvailable ? "ready" : "missing", targetsAvailable ? "ready" : "missing");
 			}
@@ -219,9 +217,7 @@ namespace F4R_Upscaling
 			vatsMaskWritten = vats;
 		}
 		else {
-			static bool maskPassLogged = false;
-			if (!maskPassLogged) {
-				maskPassLogged = true;
+			if (ShouldLogOnce("seam-mask-pass-skipped")) {
 				F4R_Upscaling::g_logger->LogWarning("Chain targets pass skipped: copies={} targets={}",
 					copiesAvailable ? "ready" : "missing", targetsAvailable ? "ready" : "missing");
 			}

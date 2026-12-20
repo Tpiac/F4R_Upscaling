@@ -196,18 +196,10 @@ namespace F4R_Upscaling
 
 		FfxErrorCode err = ffxFsr3ContextDispatchUpscale(&fsrContext, &dispatch);
 
-		ID3D11Buffer* nullCB = nullptr;
-		std::array<ID3D11UnorderedAccessView*, 8> nullUAVs{};
-		std::array<ID3D11ShaderResourceView*, 16> nullSRVs{};
-		ctx->CSSetConstantBuffers(0, 1, &nullCB);
-		ctx->CSSetUnorderedAccessViews(0, static_cast<UINT>(nullUAVs.size()), nullUAVs.data(), nullptr);
-		ctx->CSSetShaderResources(0, static_cast<UINT>(nullSRVs.size()), nullSRVs.data());
-		ctx->CSSetShader(nullptr, nullptr, 0);
+		UnbindComputePipeline(ctx, 16, 8, 1);
 
 		if (err != FFX_OK) {
-			static bool dispatchLogged = false;
-			if (!dispatchLogged) {
-				dispatchLogged = true;
+			if (ShouldLogOnce("fsr3-dispatch-failed")) {
 				F4R_Upscaling::g_logger->LogError("FSR3 upscale dispatch failed error={} (0x{:x})",
 					static_cast<int>(err), static_cast<int>(err));
 			}
