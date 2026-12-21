@@ -2,7 +2,7 @@
 #include "Upscaling/Upscaling.hpp"
 #include "Upscaling/Device.hpp"
 
-#include "Hooks/Runtime.hpp"
+#include "Hooks.hpp"
 
 namespace
 {

@@ -1,6 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Hooks/Runtime.hpp"
+#include "Hooks.hpp"
 
 namespace
 {

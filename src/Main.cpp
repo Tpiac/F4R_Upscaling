@@ -2,7 +2,7 @@
 #include "PCH.hpp"
 #include "Platform.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Hooks/WorldTransformFix.hpp"
+#include "PreviousWorldFix.hpp"
 #include "ENB.hpp"
 #if F4R_HAS_STREAMLINE
 #include "Providers/Streamline.hpp"
@@ -78,7 +78,7 @@ namespace
 				g_enbLoaded = IsENBLoaded();
 				F4R_Upscaling::Upscaling::GetSingleton().LoadSettings();
 				F4R_Upscaling::Upscaling::GetSingleton().Init();
-				F4R_Upscaling::WorldTransformFix::InstallHooks();
+				F4R_Upscaling::PreviousWorldFix::InstallHooks();
 				break;
 			}
 			case F4SE::MessagingInterface::MessageType::PostLoadGame:

@@ -1,6 +1,6 @@
-#include "Hooks/WorldTransformFix.hpp"
+#include "PreviousWorldFix.hpp"
 #include "PCH.hpp"
-#include "Hooks/Runtime.hpp"
+#include "Hooks.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -11,7 +11,7 @@
 
 namespace F4R_Upscaling
 {
-	namespace WorldTransformFix
+	namespace PreviousWorldFix
 	{
 		namespace
 		{
@@ -192,7 +192,7 @@ namespace F4R_Upscaling
 				g_vftGetRenderPasses->Enable();
 				g_originalGetRenderPasses = g_vftGetRenderPasses->get();
 				if (!g_vftGetRenderPasses->GetIsEnabled()) {
-					F4R_Upscaling::g_logger->LogWarning("WorldTransformFix: GetRenderPasses hook FAILED");
+					F4R_Upscaling::g_logger->LogWarning("PreviousWorldFix: GetRenderPasses hook FAILED");
 				}
 			}
 

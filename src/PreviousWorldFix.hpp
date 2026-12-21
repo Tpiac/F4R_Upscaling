@@ -2,7 +2,7 @@
 
 namespace F4R_Upscaling
 {
-	namespace WorldTransformFix
+	namespace PreviousWorldFix
 	{
 		void InstallHooks();
 		void Update();
