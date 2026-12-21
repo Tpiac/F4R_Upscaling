@@ -68,14 +68,15 @@ namespace F4R_Upscaling
 
 	void Upscaling::RebuildScaledProxies(float a_widthRatio, float a_heightRatio)
 	{
-		if (a_widthRatio == priorScaledWidthRatio && a_heightRatio == priorScaledHeightRatio && scaledTargetsValid) {
+		auto& state = *RE::BSGraphics::State::GetSingleton();
+		if (scaledTargetsValid &&
+			a_widthRatio == scaledTargetWidthRatio && a_heightRatio == scaledTargetHeightRatio &&
+			state.screenWidth == scaledTargetScreenWidth && state.screenHeight == scaledTargetScreenHeight) {
 			return;
 		}
 		if (scaledTargetsOverridden) {
 			CancelExtentPhase();
 		}
-		priorScaledWidthRatio = a_widthRatio;
-		priorScaledHeightRatio = a_heightRatio;
 
 		if (IsFullExtentScale(a_widthRatio) && IsFullExtentScale(a_heightRatio)) {
 			if (scaledTargetsValid) {
@@ -85,14 +86,9 @@ namespace F4R_Upscaling
 		}
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		auto& state = *RE::BSGraphics::State::GetSingleton();
 		auto* device = GetRenderer();
 		auto* ctx = GetImmediateContext();
 		if (!rendererData || !device) {
-			return;
-		}
-
-		if (scaledTargetsValid && a_widthRatio == scaledTargetWidthRatio && a_heightRatio == scaledTargetHeightRatio && state.screenWidth == scaledTargetScreenWidth && state.screenHeight == scaledTargetScreenHeight) {
 			return;
 		}
 

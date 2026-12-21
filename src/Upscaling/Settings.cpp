@@ -29,25 +29,19 @@ namespace F4R_Upscaling
 		constexpr float kReflexFPSLimitMax = 240.0f;
 		constexpr std::size_t kFxaaEffectIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SHADER_FXAA);
 
-		struct ParsedSettings
+		template <class T>
+		bool AssignIfChanged(T& a_destination, const T& a_source)
 		{
-			Method method = Method::Off;
-			DLSSPresetChoice dlssPreset = DLSSPresetChoice::K;
-			QualityMode qualityMode = QualityMode::Native;
-			float sharpness = 0.0f;
-			float qualityScale = 0.0f;
-			float balancedScale = 0.0f;
-			float performanceScale = 0.0f;
-			float anisotropicMipBias = 0.0f;
-			bool enableReflex = false;
-			bool reflexBoost = false;
-			bool reflexUseFPSLimit = false;
-			float reflexFPSLimit = 0.0f;
-		};
+			if (a_destination == a_source) {
+				return false;
+			}
+			a_destination = a_source;
+			return true;
+		}
 
-		ParsedSettings ParseSettings(const Config& a_config, const Settings& a_current)
+		Settings ParseSettings(const Config& a_config, const Settings& a_current)
 		{
-			ParsedSettings parsed{};
+			Settings parsed = a_current;
 
 			const auto rawMethod = a_config.GetInt("Settings", "iMethod", static_cast<std::int32_t>(a_current.method));
 			parsed.method = (rawMethod >= static_cast<std::int32_t>(Method::Off) && rawMethod <= static_cast<std::int32_t>(Method::XeSS)) ? static_cast<Method>(rawMethod) : a_current.method;
@@ -76,28 +70,10 @@ namespace F4R_Upscaling
 	{
 		auto& config = Config::GetSingleton();
 
-		const auto parsed = ParseSettings(config, settings);
+		settings = ParseSettings(config, settings);
 
 		if constexpr (kSoleBackend != Method::Off) {
 			settings.method = kSoleBackend;
-		}
-		else {
-			settings.method = parsed.method;
-		}
-
-		settings.sharpness = parsed.sharpness;
-		settings.qualityMode = parsed.qualityMode;
-		settings.qualityScale = parsed.qualityScale;
-		settings.balancedScale = parsed.balancedScale;
-		settings.performanceScale = parsed.performanceScale;
-		settings.anisotropicMipBias = parsed.anisotropicMipBias;
-
-		if constexpr (kHasDLSS) {
-			settings.enableReflex = parsed.enableReflex;
-			settings.reflexBoost = parsed.reflexBoost;
-			settings.reflexUseFPSLimit = parsed.reflexUseFPSLimit;
-			settings.reflexFPSLimit = parsed.reflexFPSLimit;
-			settings.dlssPreset = parsed.dlssPreset;
 		}
 
 		std::string_view methodName = detail::MethodName(settings.method);
@@ -161,11 +137,11 @@ namespace F4R_Upscaling
 		}
 		settingsIniWriteTime = *writeTime;
 
-		const auto previousDlssPreset = settings.dlssPreset;
-		const auto parsed = ParseSettings(config, settings);
+		const Settings parsed = ParseSettings(config, settings);
 
+		bool dlssPresetChanged = false;
 		if constexpr (kHasDLSS) {
-			settings.dlssPreset = parsed.dlssPreset;
+			dlssPresetChanged = AssignIfChanged(settings.dlssPreset, parsed.dlssPreset);
 		}
 
 		bool switchedToDLSS = false;
@@ -204,38 +180,15 @@ namespace F4R_Upscaling
 			}
 		}
 
-		bool qualityChanged = false;
-		bool sharpnessChanged = false;
-		bool reflexChanged = false;
-		bool mipBiasChanged = false;
-		bool scalesChanged = false;
 		std::string reflexDesc;
 		std::string scalesDesc;
 
-		if (parsed.sharpness != settings.sharpness) {
-			settings.sharpness = parsed.sharpness;
-			sharpnessChanged = true;
-		}
+		bool sharpnessChanged = AssignIfChanged(settings.sharpness, parsed.sharpness);
+		bool qualityChanged = AssignIfChanged(settings.qualityMode, parsed.qualityMode);
 
-		if (parsed.qualityMode != settings.qualityMode) {
-			settings.qualityMode = parsed.qualityMode;
-			qualityChanged = true;
-		}
-
-		if (parsed.qualityScale != settings.qualityScale) {
-			settings.qualityScale = parsed.qualityScale;
-			scalesChanged = true;
-		}
-
-		if (parsed.balancedScale != settings.balancedScale) {
-			settings.balancedScale = parsed.balancedScale;
-			scalesChanged = true;
-		}
-
-		if (parsed.performanceScale != settings.performanceScale) {
-			settings.performanceScale = parsed.performanceScale;
-			scalesChanged = true;
-		}
+		bool scalesChanged = AssignIfChanged(settings.qualityScale, parsed.qualityScale);
+		scalesChanged |= AssignIfChanged(settings.balancedScale, parsed.balancedScale);
+		scalesChanged |= AssignIfChanged(settings.performanceScale, parsed.performanceScale);
 
 		if (scalesChanged) {
 			scalesDesc = std::format(" scales={:.7g}/{:.7g}/{:.7g}",
@@ -244,15 +197,10 @@ namespace F4R_Upscaling
 				settings.performanceScale);
 		}
 
-		reflexChanged = (parsed.enableReflex != settings.enableReflex) ||
-						(parsed.reflexBoost != settings.reflexBoost) ||
-						(parsed.reflexUseFPSLimit != settings.reflexUseFPSLimit) ||
-						(parsed.reflexFPSLimit != settings.reflexFPSLimit);
-
-		settings.enableReflex = parsed.enableReflex;
-		settings.reflexBoost = parsed.reflexBoost;
-		settings.reflexUseFPSLimit = parsed.reflexUseFPSLimit;
-		settings.reflexFPSLimit = parsed.reflexFPSLimit;
+		bool reflexChanged = AssignIfChanged(settings.enableReflex, parsed.enableReflex);
+		reflexChanged |= AssignIfChanged(settings.reflexBoost, parsed.reflexBoost);
+		reflexChanged |= AssignIfChanged(settings.reflexUseFPSLimit, parsed.reflexUseFPSLimit);
+		reflexChanged |= AssignIfChanged(settings.reflexFPSLimit, parsed.reflexFPSLimit);
 
 		if (reflexChanged) {
 			reflexDesc = std::format(" reflex={}{}{}",
@@ -262,7 +210,7 @@ namespace F4R_Upscaling
 		}
 
 		if constexpr (kHasDLSS) {
-			if (previousDlssPreset != settings.dlssPreset &&
+			if (dlssPresetChanged &&
 				settings.method == Method::DLSS &&
 				!switchedToDLSS) {
 				F4R_Upscaling::g_logger->LogInformation("Settings updated: dlssPreset={}",
@@ -270,9 +218,8 @@ namespace F4R_Upscaling
 			}
 		}
 
-		if (parsed.anisotropicMipBias != settings.anisotropicMipBias) {
-			settings.anisotropicMipBias = parsed.anisotropicMipBias;
-			mipBiasChanged = true;
+		const bool mipBiasChanged = AssignIfChanged(settings.anisotropicMipBias, parsed.anisotropicMipBias);
+		if (mipBiasChanged) {
 			samplerCacheValid = false;
 		}
 

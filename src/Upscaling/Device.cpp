@@ -62,6 +62,72 @@ namespace F4R_Upscaling
 			return shader;
 		}
 
+		namespace
+		{
+			struct ShaderTextureDesc
+			{
+				std::uint32_t width = 1;
+				std::uint32_t height = 1;
+				DXGI_FORMAT textureFormat = DXGI_FORMAT_UNKNOWN;
+				DXGI_FORMAT srvFormat = DXGI_FORMAT_UNKNOWN;
+				DXGI_FORMAT uavFormat = DXGI_FORMAT_UNKNOWN;
+				UINT bindFlags = D3D11_BIND_SHADER_RESOURCE;
+				UINT miscFlags = 0;
+				const char* tag = nullptr;
+			};
+
+			std::unique_ptr<Texture2D> CreateShaderTexture(ID3D11Device* a_device, const ShaderTextureDesc& a_desc)
+			{
+				if (!a_device || a_desc.width < 1 || a_desc.height < 1) {
+					return nullptr;
+				}
+
+				auto texture = std::make_unique<Texture2D>();
+				D3D11_TEXTURE2D_DESC texDesc = {};
+				texDesc.Width = a_desc.width;
+				texDesc.Height = a_desc.height;
+				texDesc.MipLevels = 1;
+				texDesc.ArraySize = 1;
+				texDesc.Format = a_desc.textureFormat;
+				texDesc.SampleDesc.Count = 1;
+				texDesc.Usage = D3D11_USAGE_DEFAULT;
+				texDesc.BindFlags = a_desc.bindFlags;
+				texDesc.MiscFlags = a_desc.miscFlags;
+
+				HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
+				if (FAILED(hr)) {
+					F4R_Upscaling::g_logger->LogError("{}: CreateTexture2D({}x{}, format={}) failed hr=0x{:x}", a_desc.tag, a_desc.width, a_desc.height, static_cast<std::uint32_t>(a_desc.textureFormat), static_cast<std::uint32_t>(hr));
+					return nullptr;
+				}
+
+				if (a_desc.srvFormat != DXGI_FORMAT_UNKNOWN) {
+					D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+					srvDesc.Format = a_desc.srvFormat;
+					srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+					srvDesc.Texture2D.MipLevels = 1;
+					hr = a_device->CreateShaderResourceView(texture->resource, &srvDesc, &texture->srv);
+					if (FAILED(hr)) {
+						F4R_Upscaling::g_logger->LogError("{}: CreateShaderResourceView(format={}) failed hr=0x{:x}", a_desc.tag, static_cast<std::uint32_t>(a_desc.srvFormat), static_cast<std::uint32_t>(hr));
+						return nullptr;
+					}
+				}
+
+				if (a_desc.uavFormat != DXGI_FORMAT_UNKNOWN) {
+					D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
+					uavDesc.Format = a_desc.uavFormat;
+					uavDesc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
+					uavDesc.Texture2D.MipSlice = 0;
+					hr = a_device->CreateUnorderedAccessView(texture->resource, &uavDesc, &texture->uav);
+					if (FAILED(hr)) {
+						F4R_Upscaling::g_logger->LogError("{}: CreateUnorderedAccessView(format={}) failed hr=0x{:x}", a_desc.tag, static_cast<std::uint32_t>(a_desc.uavFormat), static_cast<std::uint32_t>(hr));
+						return nullptr;
+					}
+				}
+
+				return texture;
+			}
+		}
+
 		std::unique_ptr<Texture2D> CreateSharpenTexture(
 			ID3D11Device* a_device,
 			std::uint32_t a_width,
@@ -69,36 +135,14 @@ namespace F4R_Upscaling
 			DXGI_FORMAT a_textureFormat,
 			DXGI_FORMAT a_srvFormat)
 		{
-			DXGI_FORMAT uavFormat = ToUnormFormat(a_srvFormat);
-
-			auto texture = std::make_unique<Texture2D>();
-			D3D11_TEXTURE2D_DESC texDesc = {};
-			texDesc.Width = a_width;
-			texDesc.Height = a_height;
-			texDesc.MipLevels = 1;
-			texDesc.ArraySize = 1;
-			texDesc.Format = a_textureFormat;
-			texDesc.SampleDesc.Count = 1;
-			texDesc.Usage = D3D11_USAGE_DEFAULT;
-			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
-
-			HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("CreateTexture2D(sharpenTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
-			uavDesc.Format = uavFormat;
-			uavDesc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
-			uavDesc.Texture2D.MipSlice = 0;
-			hr = a_device->CreateUnorderedAccessView(texture->resource, &uavDesc, &texture->uav);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("CreateUnorderedAccessView(sharpenTexture) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			return texture;
+			ShaderTextureDesc desc{};
+			desc.width = a_width;
+			desc.height = a_height;
+			desc.textureFormat = a_textureFormat;
+			desc.uavFormat = ToUnormFormat(a_srvFormat);
+			desc.bindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+			desc.tag = "sharpenTexture";
+			return CreateShaderTexture(a_device, desc);
 		}
 
 		std::unique_ptr<Texture2D> CreateProviderOutputTexture(
@@ -109,38 +153,14 @@ namespace F4R_Upscaling
 			DXGI_FORMAT a_srvFormat,
 			const char* a_tag)
 		{
-			if (!a_device || a_width < 1 || a_height < 1) {
-				return nullptr;
-			}
-
-			auto texture = std::make_unique<Texture2D>();
-			D3D11_TEXTURE2D_DESC texDesc = {};
-			texDesc.Width = a_width;
-			texDesc.Height = a_height;
-			texDesc.MipLevels = 1;
-			texDesc.ArraySize = 1;
-			texDesc.Format = a_textureFormat;
-			texDesc.SampleDesc.Count = 1;
-			texDesc.Usage = D3D11_USAGE_DEFAULT;
-			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET;
-
-			HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("CreateTexture2D({}) failed hr=0x{:x}", a_tag, static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-			srvDesc.Format = a_srvFormat;
-			srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-			srvDesc.Texture2D.MipLevels = 1;
-			hr = a_device->CreateShaderResourceView(texture->resource, &srvDesc, &texture->srv);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("CreateShaderResourceView({}) failed hr=0x{:x}", a_tag, static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			return texture;
+			ShaderTextureDesc desc{};
+			desc.width = a_width;
+			desc.height = a_height;
+			desc.textureFormat = a_textureFormat;
+			desc.srvFormat = a_srvFormat;
+			desc.bindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_RENDER_TARGET;
+			desc.tag = a_tag;
+			return CreateShaderTexture(a_device, desc);
 		}
 
 		bool CreateScaledProxyTexture(
@@ -221,44 +241,15 @@ namespace F4R_Upscaling
 			std::uint32_t a_height,
 			const char* a_tag)
 		{
-			auto texture = std::make_unique<Texture2D>();
-			D3D11_TEXTURE2D_DESC texDesc = {};
-			texDesc.Width = a_width;
-			texDesc.Height = a_height;
-			texDesc.MipLevels = 1;
-			texDesc.ArraySize = 1;
-			texDesc.Format = DXGI_FORMAT_R32_FLOAT;
-			texDesc.SampleDesc.Count = 1;
-			texDesc.Usage = D3D11_USAGE_DEFAULT;
-			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
-
-			HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("{}: CreateTexture2D({}x{}) failed hr=0x{:x}, will retry", a_tag, a_width, a_height, static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-			srvDesc.Format = DXGI_FORMAT_R32_FLOAT;
-			srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-			srvDesc.Texture2D.MipLevels = 1;
-			hr = a_device->CreateShaderResourceView(texture->resource, &srvDesc, &texture->srv);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("{}: CreateSRV failed hr=0x{:x}, will retry", a_tag, static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
-			uavDesc.Format = DXGI_FORMAT_R32_FLOAT;
-			uavDesc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
-			uavDesc.Texture2D.MipSlice = 0;
-			hr = a_device->CreateUnorderedAccessView(texture->resource, &uavDesc, &texture->uav);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogError("{}: CreateUAV failed hr=0x{:x}, will retry", a_tag, static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			return texture;
+			ShaderTextureDesc desc{};
+			desc.width = a_width;
+			desc.height = a_height;
+			desc.textureFormat = DXGI_FORMAT_R32_FLOAT;
+			desc.srvFormat = DXGI_FORMAT_R32_FLOAT;
+			desc.uavFormat = DXGI_FORMAT_R32_FLOAT;
+			desc.bindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+			desc.tag = a_tag;
+			return CreateShaderTexture(a_device, desc);
 		}
 
 		std::unique_ptr<Texture2D> CreateSeamTexture(
@@ -271,53 +262,16 @@ namespace F4R_Upscaling
 			bool a_sharedWithD3D12,
 			const char* a_tag)
 		{
-			if (!a_device || a_width < 1 || a_height < 1) {
-				return nullptr;
-			}
-
-			auto texture = std::make_unique<Texture2D>();
-			D3D11_TEXTURE2D_DESC texDesc = {};
-			texDesc.Width = a_width;
-			texDesc.Height = a_height;
-			texDesc.MipLevels = 1;
-			texDesc.ArraySize = 1;
-			texDesc.Format = a_textureFormat;
-			texDesc.SampleDesc.Count = 1;
-			texDesc.Usage = D3D11_USAGE_DEFAULT;
-			texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
-			if (a_sharedWithD3D12) {
-				texDesc.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
-			}
-
-			HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &texture->resource);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogWarning("{}: CreateTexture2D({}x{}, format={}) failed hr=0x{:x}",
-					a_tag, a_width, a_height, static_cast<std::uint32_t>(a_textureFormat), static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-			srvDesc.Format = a_srvFormat;
-			srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-			srvDesc.Texture2D.MipLevels = 1;
-			hr = a_device->CreateShaderResourceView(texture->resource, &srvDesc, &texture->srv);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogWarning("{}: CreateSRV(format={}) failed hr=0x{:x}", a_tag, static_cast<std::uint32_t>(a_srvFormat), static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
-			uavDesc.Format = a_uavFormat;
-			uavDesc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
-			uavDesc.Texture2D.MipSlice = 0;
-			hr = a_device->CreateUnorderedAccessView(texture->resource, &uavDesc, &texture->uav);
-			if (FAILED(hr)) {
-				F4R_Upscaling::g_logger->LogWarning("{}: CreateUAV(format={}) failed hr=0x{:x}",
-					a_tag, static_cast<std::uint32_t>(a_uavFormat), static_cast<std::uint32_t>(hr));
-				return nullptr;
-			}
-
-			return texture;
+			ShaderTextureDesc desc{};
+			desc.width = a_width;
+			desc.height = a_height;
+			desc.textureFormat = a_textureFormat;
+			desc.srvFormat = a_srvFormat;
+			desc.uavFormat = a_uavFormat;
+			desc.bindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+			desc.miscFlags = a_sharedWithD3D12 ? (D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE) : 0;
+			desc.tag = a_tag;
+			return CreateShaderTexture(a_device, desc);
 		}
 
 		void RunComputePass(

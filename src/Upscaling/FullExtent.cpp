@@ -243,7 +243,7 @@ namespace F4R_Upscaling
 
 		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, &savedPassDSV);
 
-		savedPassResolution = UnscaledPassState::Capture(&a_rtMgr, nullptr);
+		extentSavedResolution = UnscaledPassState::Capture(&a_rtMgr, nullptr);
 		ApplyExtentOverride(true);
 		scaledTargetsOverridden = true;
 
@@ -251,7 +251,7 @@ namespace F4R_Upscaling
 		return true;
 	}
 
-	void Upscaling::ApplyScaledTargetMetadata(bool a_takeSnapshot)
+	void Upscaling::ApplyScaledTargetMetadata(const UnscaledPassState& a_snapshot, bool a_takeSnapshot)
 	{
 		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		for (std::uint32_t i = 0; i < kProxyTargetMetaCount; ++i) {
@@ -259,9 +259,9 @@ namespace F4R_Upscaling
 				fullRenderTargetMeta[i] = rtMgr.renderTargetDataArray[i];
 			}
 			rtMgr.renderTargetDataArray[i].width = static_cast<std::uint32_t>(
-				static_cast<float>(fullRenderTargetMeta[i].width) * savedPassResolution.widthScale);
+				static_cast<float>(fullRenderTargetMeta[i].width) * a_snapshot.widthScale);
 			rtMgr.renderTargetDataArray[i].height = static_cast<std::uint32_t>(
-				static_cast<float>(fullRenderTargetMeta[i].height) * savedPassResolution.heightScale);
+				static_cast<float>(fullRenderTargetMeta[i].height) * a_snapshot.heightScale);
 		}
 	}
 
@@ -308,7 +308,7 @@ namespace F4R_Upscaling
 			rendererData->renderTargets[slot] = scaledProxies[i];
 		}
 
-		ApplyScaledTargetMetadata(a_takeMetadataSnapshot);
+		ApplyScaledTargetMetadata(extentSavedResolution, a_takeMetadataSnapshot);
 
 		SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
 			return ResolveSwappedSRV(a_bound, fullScaledTargets, scaledProxies);
@@ -399,8 +399,8 @@ namespace F4R_Upscaling
 			});
 		}
 
-		a_rtMgr.SetDynamicResolutionState(savedPassResolution.widthScale, savedPassResolution.heightScale, savedPassResolution.active);
-		SetDynamicViewportDefault(a_rtMgr, savedPassResolution.viewportDefault);
+		a_rtMgr.SetDynamicResolutionState(extentSavedResolution.widthScale, extentSavedResolution.heightScale, extentSavedResolution.active);
+		SetDynamicViewportDefault(a_rtMgr, extentSavedResolution.viewportDefault);
 
 		if (ctx) {
 			ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, savedPassDSV);

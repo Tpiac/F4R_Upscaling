@@ -162,8 +162,8 @@ namespace F4R_Upscaling
 			}
 			return nullptr;
 		});
-		savedPassResolution = UnscaledPassState::Capture(&rtMgr, nullptr);
-		ApplyScaledTargetMetadata(true);
+		hbaoSavedResolution = UnscaledPassState::Capture(&rtMgr, nullptr);
+		ApplyScaledTargetMetadata(hbaoSavedResolution, true);
 		DropDynamicResolutionToFullExtent(rtMgr);
 		SetDynamicViewportDefault(rtMgr, false);
 		StageExtentDepth();
@@ -209,8 +209,8 @@ namespace F4R_Upscaling
 		}
 		RestoreFullRenderTargetMetadata();
 		UnstageExtentDepth();
-		rtMgr.SetDynamicResolutionState(savedPassResolution.widthScale, savedPassResolution.heightScale, savedPassResolution.active);
-		SetDynamicViewportDefault(rtMgr, savedPassResolution.viewportDefault);
+		rtMgr.SetDynamicResolutionState(hbaoSavedResolution.widthScale, hbaoSavedResolution.heightScale, hbaoSavedResolution.active);
+		SetDynamicViewportDefault(rtMgr, hbaoSavedResolution.viewportDefault);
 	}
 
 	void Upscaling::ExitHBAO()

@@ -195,6 +195,7 @@ namespace F4R_Upscaling
 		float hbaoCachedWidthRatio = 0.0f;
 		float hbaoCachedHeightRatio = 0.0f;
 		bool hbaoCacheValid = false;
+		UnscaledPassState hbaoSavedResolution{};
 
 		std::array<ID3D11SamplerState*, kSamplerCount> biasedSamplerStates{};
 		std::array<ID3D11SamplerState*, kSamplerCount> originalSamplerStates{};
@@ -264,11 +265,9 @@ namespace F4R_Upscaling
 		bool scaledTargetsValid = false;
 		float scaledTargetWidthRatio = 0.0f;
 		float scaledTargetHeightRatio = 0.0f;
-		float priorScaledWidthRatio = -1.0f;
-		float priorScaledHeightRatio = -1.0f;
 		std::uint32_t scaledTargetScreenWidth = 0;
 		std::uint32_t scaledTargetScreenHeight = 0;
-		UnscaledPassState savedPassResolution{};
+		UnscaledPassState extentSavedResolution{};
 
 		std::unique_ptr<Texture2D> fullExtentDepthTexture;
 		ID3D11ComputeShader* fullExtentDepthShader = nullptr;
@@ -308,7 +307,7 @@ namespace F4R_Upscaling
 			RE::BSGraphics::RenderTarget& a_motionTarget,
 			RE::BSGraphics::RenderTarget& a_materialTarget,
 			std::uint32_t a_vatsSlot);
-		void ApplyScaledTargetMetadata(bool a_takeSnapshot);
+		void ApplyScaledTargetMetadata(const UnscaledPassState& a_snapshot, bool a_takeSnapshot);
 		void ApplyExtentOverride(bool a_takeMetadataSnapshot);
 		void SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve);
 		void ReleaseProxyTargets();

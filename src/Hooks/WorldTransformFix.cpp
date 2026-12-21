@@ -58,7 +58,8 @@ namespace F4R_Upscaling
 				}
 
 				return ui->IsMenuOpen<RE::Console>().value_or(false) ||
-					   ui->IsMenuOpen<RE::PauseMenu>().value_or(false);
+					   ui->IsMenuOpen<RE::PauseMenu>().value_or(false) ||
+					   ui->IsMenuOpen<RE::ContainerMenu>().value_or(false);
 			}
 
 			using GetRenderPassesFunc = RE::BSShaderProperty::RenderPassArray* (*)(RE::BSShaderProperty* a_property,
