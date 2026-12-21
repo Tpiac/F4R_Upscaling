@@ -1,6 +1,5 @@
 #include "Providers/XeSS.hpp"
 #include "PCH.hpp"
-#include "Upscaling/Upscaling.hpp"
 
 #include <dxgi1_2.h>
 

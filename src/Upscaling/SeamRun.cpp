@@ -2,24 +2,7 @@
 #include "Upscaling/Upscaling.hpp"
 #include "Upscaling/Device.hpp"
 #include "Upscaling/SeamState.hpp"
-
-#if F4R_HAS_STREAMLINE
-#include "Providers/Streamline.hpp"
-#endif
-#if F4R_HAS_XESS
-#include "Providers/XeSS.hpp"
-#endif
-
-#include "Shaders/WaterStencilNearestPS.hpp"
-#include "Shaders/ChainTargetsNearestPS.hpp"
-#include "Shaders/DepthRefractionResolvePS.hpp"
-#include "Shaders/SeamInputPackCS.hpp"
-#include "Shaders/FullscreenTriangleVS.hpp"
-#include "Shaders/EdgeClampUpscalePS.hpp"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
+#include "Providers/UpscalingProvider.hpp"
 
 namespace
 {
@@ -84,23 +67,12 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		ID3D11RenderTargetView* savedRTVs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
-		ID3D11DepthStencilView* savedDSV = nullptr;
-		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedRTVs, &savedDSV);
-		ctx->OMSetRenderTargets(0, nullptr, nullptr);
-		ctx->CopyResource(destination, a_source);
-		ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedRTVs, savedDSV);
-		for (auto*& rtv : savedRTVs) {
-			SafeRelease(rtv);
+		{
+			OutputMergerScope outputMerger(ctx);
+			ctx->CopyResource(destination, a_source);
 		}
-		SafeRelease(savedDSV);
 
 		return true;
-	}
-
-	bool Upscaling::CommitUpscaledScene(ID3D11Resource* a_providerOutput)
-	{
-		return CopyToMainRenderTarget(a_providerOutput);
 	}
 
 	bool Upscaling::RunSpatialRecovery(std::uint32_t a_renderWidth, std::uint32_t a_renderHeight)
@@ -237,68 +209,38 @@ namespace F4R_Upscaling
 
 		ID3D11Resource* providerOutput = nullptr;
 		ID3D11ShaderResourceView* providerOutputView = nullptr;
-#if F4R_HAS_DLSS
-		if (settings.method == Method::DLSS) {
-			if (!seamColor || !seamColor->resource || !seamColor->srv || !seamMotion || !seamDepth || !dlssOutputTexture || !dlssOutputTexture->resource || !dlssOutputTexture->srv) {
-				return recoverSpatialOrFail();
-			}
-			if (!Streamline::GetSingleton().Evaluate(
-					seamColor->resource,
-					dlssOutputTexture->resource,
-					seamMotion->resource,
-					seamDepth->resource,
-					seamTransparency ? seamTransparency->resource : nullptr,
-					reactiveMaskHint ? reactiveMaskHint->resource : nullptr,
-					jitterX, jitterY, renderW, renderH, providerQuality)) {
-				return recoverSpatialOrFail();
-			}
-			providerOutput = dlssOutputTexture->resource;
-			providerOutputView = dlssOutputTexture->srv;
+		if (!activeProvider || !seamColor || !seamColor->resource || !seamMotion || !seamMotion->resource ||
+			!seamDepth || !seamDepth->resource ||
+			(settings.method == Method::DLSS && !seamColor->srv)) {
+			return recoverSpatialOrFail();
 		}
-#endif
-#if F4R_HAS_FSR3
-		if (settings.method == Method::FSR3) {
-			if (!fidelityFX || !seamColor || !seamColor->resource || !seamDepth || !seamDepth->resource || !seamMotion || !seamMotion->resource || !fsrOutputTexture || !fsrOutputTexture->resource) {
-				return recoverSpatialOrFail();
-			}
-			providerOutput = fidelityFX->Apply(
-				seamColor->resource,
-				fsrOutputTexture->resource,
-				seamDepth->resource,
-				seamMotion->resource,
-				jitterX, jitterY, renderW, renderH);
-			if (!providerOutput) {
-				return recoverSpatialOrFail();
-			}
+		ProviderInputs inputs{};
+		inputs.color = seamColor->resource;
+		inputs.motion = seamMotion->resource;
+		inputs.depth = seamDepth->resource;
+		inputs.transparency = seamTransparency ? seamTransparency->resource : nullptr;
+		inputs.reactiveHint = reactiveMaskHint ? reactiveMaskHint->resource : nullptr;
+		inputs.jitterX = jitterX;
+		inputs.jitterY = jitterY;
+		inputs.renderWidth = renderW;
+		inputs.renderHeight = renderH;
+		inputs.qualityMode = providerQuality;
+		inputs.resetHistory = resetHistory;
+		inputs.sharpness = settings.sharpness;
+		ProviderOutput output{};
+		if (!activeProvider->Evaluate(inputs, output)) {
+			return recoverSpatialOrFail();
 		}
-#endif
-#if F4R_HAS_XESS
-		if (settings.method == Method::XeSS) {
-			if (!seamColor || !seamColor->resource || !seamMotion || !seamMotion->resource || !seamDepth || !seamDepth->resource || !xessOutputTexture || !xessOutputTexture->resource || !xessOutputTexture->srv) {
-				return recoverSpatialOrFail();
-			}
-			if (!XeSS::GetSingleton().Execute(
-					seamColor->resource,
-					seamMotion->resource,
-					seamDepth->resource,
-					xessOutputTexture.get(),
-					jitterX, jitterY, renderW, renderH,
-					resetHistory ? 1u : 0u)) {
-				return recoverSpatialOrFail();
-			}
-			providerOutput = xessOutputTexture->resource;
-			providerOutputView = xessOutputTexture->srv;
-		}
-#endif
+		providerOutput = output.resource;
+		providerOutputView = output.view;
 
-		if (!providerOutput) {
+		if (!providerOutputView) {
 			return recoverSpatialOrFail();
 		}
 
 		ID3D11Resource* publicationOutput = providerOutput;
 		if (settings.method != Method::FSR3 &&
 			settings.sharpness > 0.0f &&
-			providerOutputView &&
 			seamSharpenTexture &&
 			seamSharpenTexture->uav &&
 			rcasShader &&
@@ -316,7 +258,7 @@ namespace F4R_Upscaling
 		}
 
 		RestoreChainBuffers(renderW, renderH);
-		if (!CommitUpscaledScene(publicationOutput)) {
+		if (!CopyToMainRenderTarget(publicationOutput)) {
 			if (!RunSpatialRecovery(renderW, renderH)) {
 				ReturnChainToFullExtent();
 				QueueNativeFallback();

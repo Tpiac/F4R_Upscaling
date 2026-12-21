@@ -54,47 +54,64 @@ namespace
 		g_originalSamplerState_RestoreMipBias(a_this);
 		Upscaling::GetSingleton().ResetSamplerStates();
 	}
+
+	using PipboyMenu_RenderFunc = void(RE::Interface3D::Renderer*);
+	PipboyMenu_RenderFunc* g_originalPipboyMenu_Render = nullptr;
+
+	void Hook_PipboyMenu_Render(RE::Interface3D::Renderer* a_this)
+	{
+		if (!a_this) {
+			if (g_originalPipboyMenu_Render) {
+				g_originalPipboyMenu_Render(a_this);
+			}
+			return;
+		}
+		FullResRenderScope scope{ Upscaling::GetSingleton().upsclEnabled && IsScaledScale(Upscaling::GetSingleton().currentScale) && IsPipboyRenderTarget(*a_this) };
+		if (g_originalPipboyMenu_Render) {
+			g_originalPipboyMenu_Render(a_this);
+		}
+	}
 }
 
 namespace F4R_Upscaling
 {
 	void InstallPreRenderUpdateUpscStateHook()
 	{
-		{
-			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x14B, REL::Id<>{ 0x235FF1 }, 0x29F);
-			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_PreRender_UpdateUpscState));
-			g_originalPreRender_UpdateUpscState = reinterpret_cast<PreRender_UpdateUpscStateFunc*>(result);
-			LogHookResult("PreRender_UpdateUpscState", result);
-		}
+		auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x14B, REL::Id<>{ 0x235FF1 }, 0x29F);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_PreRender_UpdateUpscState), "PreRender_UpdateUpscState", false);
+		g_originalPreRender_UpdateUpscState = reinterpret_cast<PreRender_UpdateUpscStateFunc*>(result);
 	}
 
 	void InstallPostRenderFinishSeamBeforeUIHook()
 	{
-		{
-			auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0xE1, REL::Id<>{ 0x235FF2 }, 0xC5);
-			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_PostRender_FinishSeamBeforeUI));
-			g_originalPostRender_FinishSeamBeforeUI = reinterpret_cast<PostRender_FinishSeamBeforeUIFunc*>(result);
-			LogHookResult("PostRender_FinishSeamBeforeUI", result);
-		}
+		auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0xE1, REL::Id<>{ 0x235FF2 }, 0xC5);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_PostRender_FinishSeamBeforeUI), "PostRender_FinishSeamBeforeUI", false);
+		g_originalPostRender_FinishSeamBeforeUI = reinterpret_cast<PostRender_FinishSeamBeforeUIFunc*>(result);
 	}
 
 	void InstallSamplerStateOverrideMipBiasHook()
 	{
-		{
-			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x17F, REL::Id<>{ 0x235FF1 }, 0x2E3);
-			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SamplerState_OverrideMipBias));
-			g_originalSamplerState_OverrideMipBias = reinterpret_cast<SamplerState_OverrideMipBiasFunc*>(result);
-			LogHookResult("SamplerState_OverrideMipBias", result);
-		}
+		auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x17F, REL::Id<>{ 0x235FF1 }, 0x2E3);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_SamplerState_OverrideMipBias), "SamplerState_OverrideMipBias", false);
+		g_originalSamplerState_OverrideMipBias = reinterpret_cast<SamplerState_OverrideMipBiasFunc*>(result);
 	}
 
 	void InstallSamplerStateRestoreMipBiasHook()
 	{
-		{
-			auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x1C9, REL::Id<>{ 0x235FF1 }, 0x3A6);
-			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_SamplerState_RestoreMipBias));
-			g_originalSamplerState_RestoreMipBias = reinterpret_cast<SamplerState_RestoreMipBiasFunc*>(result);
-			LogHookResult("SamplerState_RestoreMipBias", result);
+		auto addr = ResolveAddr(REL::Id<>{ 984743 }, 0x1C9, REL::Id<>{ 0x235FF1 }, 0x3A6);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_SamplerState_RestoreMipBias), "SamplerState_RestoreMipBias", false);
+		g_originalSamplerState_RestoreMipBias = reinterpret_cast<SamplerState_RestoreMipBiasFunc*>(result);
+	}
+
+	void InstallPipboyMenuRenderHook()
+	{
+		if (!g_originalPipboyMenu_Render) {
+			const auto addr = IsOG() ? REL::Relocation{ REL::Id<>{ 1189309 } }.GetAddress() : REL::Relocation{ REL::Id<>{ 2222566 } }.GetAddress();
+			g_originalPipboyMenu_Render = reinterpret_cast<PipboyMenu_RenderFunc*>(addr);
+			InstallDetour(
+				reinterpret_cast<void**>(&g_originalPipboyMenu_Render),
+				reinterpret_cast<void*>(&Hook_PipboyMenu_Render),
+				"PipboyMenu_Render");
 		}
 	}
 }

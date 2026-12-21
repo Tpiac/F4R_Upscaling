@@ -4,15 +4,9 @@
 
 #include "Shaders/MVFix.hpp"
 #include "Shaders/RCAS.hpp"
-#include "Config.hpp"
-#if F4R_HAS_STREAMLINE
-#include "Providers/Streamline.hpp"
-#endif
+#include "Providers/UpscalingProvider.hpp"
 #if F4R_HAS_XESS
 #include "Providers/XeSS.hpp"
-#endif
-#if F4R_HAS_FSR3
-#include "Providers/FidelityFX.hpp"
 #endif
 
 namespace F4R_Upscaling
@@ -124,13 +118,8 @@ namespace F4R_Upscaling
 				EnsureSeamResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
 				return;
 			}
-			dlssOutputTexture.reset();
-#if F4R_HAS_FSR3
-			fsrOutputTexture.reset();
-			fidelityFX.reset();
-#endif
+			activeProvider.reset();
 #if F4R_HAS_XESS
-			xessOutputTexture.reset();
 			{
 				auto& xess = XeSS::GetSingleton();
 				xess.disabled = false;
@@ -152,33 +141,55 @@ namespace F4R_Upscaling
 
 		const auto method = settings.method;
 
-#if F4R_HAS_DLSS
-		if (method == Method::DLSS && !dlssOutputTexture) {
-			dlssOutputTexture = detail::CreateProviderOutputTexture(device, chainWidth, chainHeight, chainFormat, chainTypedFormat, "dlssOutputTexture");
-			if (!dlssOutputTexture) {
+		QualityMode effectiveQuality = settings.qualityMode;
+#if F4R_HAS_XESS
+		auto& xess = XeSS::GetSingleton();
+		if (method == Method::XeSS) {
+			if (xess.disabled) {
 				return;
 			}
-			if (g_enbLoaded && settings.qualityMode != QualityMode::Native) {
-				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for DLSS");
+			if (g_enbLoaded && effectiveQuality != QualityMode::Native) {
+				effectiveQuality = QualityMode::Native;
+				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for XeSS");
 			}
 		}
 #endif
 
+#if F4R_HAS_DLSS
+		const bool madeProvider = !activeProvider;
+#endif
+		if (!activeProvider) {
+			activeProvider = CreateUpscalingProvider(method);
+		}
+
+		ProviderConfig cfg;
+		cfg.quality = effectiveQuality;
+		cfg.chainWidth = chainWidth;
+		cfg.chainHeight = chainHeight;
+		cfg.chainFormat = chainFormat;
+		cfg.chainTypedFormat = chainTypedFormat;
+		cfg.outputWidth = state.screenWidth;
+		cfg.outputHeight = state.screenHeight;
+		cfg.outputFormat = backBufferFormat;
+
+		const bool ensured = activeProvider && activeProvider->EnsureResources(device, cfg);
+
+#if F4R_HAS_DLSS
+		if (method == Method::DLSS) {
+			if (!ensured) {
+				activeProvider.reset();
+				return;
+			}
+			if (madeProvider && g_enbLoaded && settings.qualityMode != QualityMode::Native) {
+				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for DLSS");
+			}
+		}
+#endif
 #if F4R_HAS_FSR3
 		if (method == Method::FSR3) {
-			if (!fsrOutputTexture) {
-				fsrOutputTexture = detail::CreateProviderOutputTexture(device, chainWidth, chainHeight, chainFormat, chainTypedFormat, "fsrOutputTexture");
-				if (!fsrOutputTexture) {
-					return;
-				}
-			}
-			fidelityFX = std::make_unique<FidelityFX>();
-			if (!fidelityFX->CreateFSRResources(
-					device,
-					state.screenWidth, state.screenHeight,
-					backBufferFormat)) {
-				F4R_Upscaling::g_logger->LogError("EnsureUpscalerResources: CreateFSRResources failed");
-				fidelityFX.reset();
+			if (!ensured) {
+				F4R_Upscaling::g_logger->LogError("EnsureUpscalerResources: FSR3 provider unavailable");
+				activeProvider.reset();
 			}
 			else if (g_enbLoaded && settings.qualityMode != QualityMode::Native) {
 				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for FSR3");
@@ -186,80 +197,18 @@ namespace F4R_Upscaling
 		}
 #endif
 #if F4R_HAS_XESS
-		if (method == Method::XeSS) {
-			auto* context = GetImmediateContext();
-			auto& xess = XeSS::GetSingleton();
+		if (method == Method::XeSS && !ensured) {
 			auto& rtMgrFb = *RE::BSGraphics::RenderTargetManager::GetSingleton();
-			auto fallbackNative = [&](const char* a_reason) {
-				if (!xess.disabled) {
-					F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", a_reason);
-					xess.disabled = true;
-				}
-				xess.DestroyContext();
-				xess.TeardownD3D12();
-				upsclEnabled = false;
-				currentScale = 1.0f;
-				DropDynamicResolutionToFullExtent(rtMgrFb);
-				rtMgrFb.SetCurrentViewportForceToRenderTargetDimensions();
-				resetHistory = true;
-			};
-			if (xess.disabled) {
-				return;
-			}
-			if (!xess.loaded) {
-				xess.Load();
-			}
-			if (!xess.loaded) {
-				fallbackNative("libxess unavailable");
-				return;
-			}
-
-			if (!xess.device) {
-				if (!xess.CreateD3D12(device, context)) {
-					F4R_Upscaling::g_logger->LogError("EnsureUpscalerResources: D3D12 interop failed");
-					fallbackNative("D3D12 interop unavailable");
-					return;
-				}
-			}
-
-			std::uint32_t width = state.screenWidth;
-			std::uint32_t height = state.screenHeight;
-
-			if (!xessOutputTexture) {
-				DXGI_FORMAT uavFormat = chainTypedFormat;
-				if (uavFormat == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB) {
-					uavFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
-				}
-				xessOutputTexture = std::make_unique<SharedTexture2D>();
-				if (!xess.CreateSharedTexture(xessOutputTexture.get(), chainWidth, chainHeight, chainFormat, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS, chainTypedFormat, uavFormat)) {
-					F4R_Upscaling::g_logger->LogError("CreateSharedTexture(output) failed");
-					xessOutputTexture.reset();
-					fallbackNative("shared texture creation failed");
-					return;
-				}
-			}
-
-			QualityMode xessQualityMode = settings.qualityMode;
-			if (g_enbLoaded && xessQualityMode != QualityMode::Native) {
-				xessQualityMode = QualityMode::Native;
-				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for XeSS");
-			}
-
-			if (!xess.initialized) {
-				if (!xess.CreateContext(width, height, xessQualityMode)) {
-					fallbackNative("context creation failed");
-					return;
-				}
-				cachedQuality = xessQualityMode;
-			}
-			else if (cachedQuality != xessQualityMode) {
-				xess.DestroyContext();
-				if (!xess.CreateContext(width, height, xessQualityMode)) {
-					fallbackNative("context creation failed");
-					return;
-				}
-				cachedQuality = xessQualityMode;
-			}
+			xess.disabled = true;
+			xess.DestroyContext();
+			xess.TeardownD3D12();
+			activeProvider.reset();
+			upsclEnabled = false;
+			currentScale = 1.0f;
+			DropDynamicResolutionToFullExtent(rtMgrFb);
+			rtMgrFb.SetCurrentViewportForceToRenderTargetDimensions();
+			resetHistory = true;
+			return;
 		}
 #endif
 		if (method == Method::DLSS || method == Method::FSR3 || method == Method::XeSS) {

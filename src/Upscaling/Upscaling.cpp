@@ -8,8 +8,6 @@
 #include "Providers/XeSS.hpp"
 #endif
 
-#include <algorithm>
-#include <cmath>
 #include <format>
 #include <limits>
 #include <string>
@@ -112,7 +110,6 @@ namespace F4R_Upscaling
 		SafeRelease(savedPassDSV);
 		SafeRelease(fullExtentDepthBackup);
 		ReleaseProxyTargets();
-		fullExtentDepthTexture.reset();
 	}
 
 	void Upscaling::Init()
@@ -390,7 +387,7 @@ namespace F4R_Upscaling
 	void Upscaling::EnterUiScope()
 	{
 		uiFullEffectsPath = RE::DrawWorld::GetEndOfFrameImagespaceEffectsEnabled();
-		seamRanThisScope = false;
+		seamRangeHookEntered = false;
 		inImageSpaceScope = true;
 		runUpscalerThisFrame = false;
 		uiResolveExpected = OwnsFrameState();
@@ -410,7 +407,7 @@ namespace F4R_Upscaling
 			DiscardWorldFrame();
 		}
 
-		if (capturedNow && uiResolveExpected && uiFullEffectsPath && !seamRanThisScope) {
+		if (capturedNow && uiResolveExpected && uiFullEffectsPath && !seamRangeHookEntered) {
 			QueueNativeFallback();
 			F4R_Upscaling::g_logger->LogWarning(
 				"SeamEntryMissed frame={} scale={:.3f} ratio={:.3f}/{:.3f}: pre-UI resolve never ran",
@@ -418,7 +415,7 @@ namespace F4R_Upscaling
 				rtMgr ? GetDynamicWidthRatio(*rtMgr) : 1.0f,
 				rtMgr ? GetDynamicHeightRatio(*rtMgr) : 1.0f);
 		}
-		if (capturedNow && !uiFullEffectsPath && seamRanThisScope) {
+		if (capturedNow && !uiFullEffectsPath && seamRangeHookEntered) {
 			F4R_Upscaling::g_logger->LogWarning(
 				"SeamPathMismatch frame={} scale={:.3f}: resolve happened while imagespace effects are gamma-only",
 				state->frameCount, currentScale);

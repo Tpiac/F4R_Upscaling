@@ -1,13 +1,7 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
 #include "Upscaling/Device.hpp"
-
-#if F4R_HAS_STREAMLINE
-#include "Providers/Streamline.hpp"
-#endif
-#if F4R_HAS_XESS
-#include "Providers/XeSS.hpp"
-#endif
+#include "Upscaling/SeamState.hpp"
 
 #include "Shaders/WaterStencilNearestPS.hpp"
 #include "Shaders/ChainTargetsNearestPS.hpp"
@@ -16,50 +10,9 @@
 #include "Shaders/FullscreenTriangleVS.hpp"
 #include "Shaders/EdgeClampUpscalePS.hpp"
 
-#include <algorithm>
-#include <array>
-#include <cmath>
-
 namespace
 {
 	using namespace F4R_Upscaling;
-
-	class OutputMergerScope
-	{
-	public:
-		explicit OutputMergerScope(ID3D11DeviceContext* a_context)
-			: context(a_context)
-		{
-			if (!context) {
-				return;
-			}
-			context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, renderTargets.data(), &depthStencilView);
-			context->OMSetRenderTargets(0, nullptr, nullptr);
-		}
-
-		OutputMergerScope(const OutputMergerScope&) = delete;
-		OutputMergerScope(OutputMergerScope&&) = delete;
-		OutputMergerScope& operator=(const OutputMergerScope&) = delete;
-		OutputMergerScope& operator=(OutputMergerScope&&) = delete;
-
-		~OutputMergerScope()
-		{
-			if (!context) {
-				return;
-			}
-			context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, renderTargets.data(), depthStencilView);
-			for (auto*& renderTarget : renderTargets) {
-				SafeRelease(renderTarget);
-			}
-			SafeRelease(depthStencilView);
-			context = nullptr;
-		}
-
-	private:
-		ID3D11DeviceContext* context = nullptr;
-		std::array<ID3D11RenderTargetView*, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT> renderTargets{};
-		ID3D11DepthStencilView* depthStencilView = nullptr;
-	};
 
 	std::unique_ptr<Texture2D> CreateShaderReadableCopy(ID3D11Device* a_device, ID3D11ShaderResourceView* a_source, const char* a_tag)
 	{
@@ -182,10 +135,7 @@ namespace F4R_Upscaling
 		}
 		if (colorStale) {
 			seamColor.reset();
-			DXGI_FORMAT uavFormat = a_colorSrvFormat;
-			if (uavFormat == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB) {
-				uavFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
-			}
+			DXGI_FORMAT uavFormat = ToUnormFormat(a_colorSrvFormat);
 			seamColor = detail::CreateSeamTexture(a_device, a_width, a_height, a_colorTextureFormat, a_colorSrvFormat, uavFormat, shareInputsWithD3D12, "seamColor");
 			if (!seamColor) {
 				F4R_Upscaling::g_logger->LogWarning(
@@ -230,7 +180,7 @@ namespace F4R_Upscaling
 			HRESULT hr = a_device->CreateTexture2D(&clampDesc, nullptr, &edgeClampTexture->resource);
 			if (SUCCEEDED(hr)) {
 				D3D11_RENDER_TARGET_VIEW_DESC rtvDesc{};
-				rtvDesc.Format = a_colorSrvFormat == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ? DXGI_FORMAT_R8G8B8A8_UNORM : a_colorSrvFormat;
+				rtvDesc.Format = ToUnormFormat(a_colorSrvFormat);
 				rtvDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
 				rtvDesc.Texture2D.MipSlice = 0;
 				hr = a_device->CreateRenderTargetView(edgeClampTexture->resource, &rtvDesc, &edgeClampTexture->rtv);
@@ -277,23 +227,15 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		const std::uint32_t depthSlot = ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain);
-		const std::uint32_t refractionSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kRefractionNormals);
-		const std::uint32_t motionSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
-		const std::uint32_t materialSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferAmbient);
-		const std::uint32_t vatsSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
-		if (depthSlot >= rendererData->depthStencilTargets.size() ||
-			refractionSlot >= rendererData->renderTargets.size() ||
-			motionSlot >= rendererData->renderTargets.size() ||
-			materialSlot >= rendererData->renderTargets.size() ||
-			vatsSlot >= rendererData->renderTargets.size()) {
+		ChainTargetSlots slots{};
+		if (!ResolveChainTargetSlots(*rendererData, slots)) {
 			return;
 		}
 
-		auto* depthSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->depthStencilTargets[depthSlot].srViewDepth);
-		auto* refractionSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[refractionSlot].srView);
-		auto* motionSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[motionSlot].srView);
-		auto* materialSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[materialSlot].srView);
+		auto* depthSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->depthStencilTargets[slots.depth].srViewDepth);
+		auto* refractionSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[slots.refraction].srView);
+		auto* motionSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[slots.motion].srView);
+		auto* materialSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[slots.material].srView);
 
 		if (!CopyMatchesSource(chainDepthCopy, depthSource)) {
 			chainDepthCopy.reset();
@@ -329,7 +271,7 @@ namespace F4R_Upscaling
 			}
 		}
 
-		auto* vatsSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[vatsSlot].srView);
+		auto* vatsSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[slots.vats].srView);
 		if (vatsSource) {
 			D3D11_SHADER_RESOURCE_VIEW_DESC vatsView{};
 			vatsSource->GetDesc(&vatsView);

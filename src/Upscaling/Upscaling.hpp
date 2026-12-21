@@ -5,12 +5,10 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <tuple>
 
 #include "Common.hpp"
-
-#if F4R_HAS_FSR3
-#include "Providers/FidelityFX.hpp"
-#endif
+#include "Providers/UpscalingProvider.hpp"
 
 namespace F4R_Upscaling
 {
@@ -76,7 +74,6 @@ namespace F4R_Upscaling
 		bool PrepareMvFixInputs(std::uint32_t a_width, std::uint32_t a_height);
 		bool PrepareProviderInputs(std::uint32_t a_width, std::uint32_t a_height, Method a_method);
 		void RestoreChainBuffers(std::uint32_t a_width, std::uint32_t a_height);
-		bool CommitUpscaledScene(ID3D11Resource* a_providerOutput);
 		bool RunSpatialRecovery(std::uint32_t a_renderWidth, std::uint32_t a_renderHeight);
 		bool RunSeamForRange();
 		void ConfigureTemporalState();
@@ -120,8 +117,6 @@ namespace F4R_Upscaling
 		bool resetHistory = false;
 		bool samplerBiasActive = false;
 
-		std::unique_ptr<Texture2D> dlssOutputTexture;
-		std::unique_ptr<Texture2D> fsrOutputTexture;
 		ID3D11ComputeShader* mvFixShader = nullptr;
 		ID3D11ComputeShader* rcasShader = nullptr;
 		ID3D11Buffer* rcasCB = nullptr;
@@ -167,7 +162,7 @@ namespace F4R_Upscaling
 		bool inImageSpaceScope = false;
 		bool uiFullEffectsPath = false;
 		bool uiResolveExpected = false;
-		bool seamRanThisScope = false;
+		bool seamRangeHookEntered = false;
 		bool runUpscalerThisFrame = false;
 		bool nativeFallbackPending = false;
 		bool nativeFallbackLatched = false;
@@ -180,9 +175,7 @@ namespace F4R_Upscaling
 		std::uint32_t lastScreenWidth = 0;
 		std::uint32_t lastScreenHeight = 0;
 
-		std::unique_ptr<SharedTexture2D> xessOutputTexture;
-
-		static constexpr std::uint32_t kScaledTargetSpan = 101;
+		static constexpr std::uint32_t kScaledTargetSpan = static_cast<std::uint32_t>(std::tuple_size_v<decltype(RE::BSGraphics::RendererData::renderTargets)>);
 
 		struct HBAOSlot
 		{
@@ -208,9 +201,10 @@ namespace F4R_Upscaling
 		float cachedSamplerBias = 0.0f;
 		bool samplerCacheValid = false;
 
-		static constexpr std::uint32_t kProxyTargetCount = 24;
+		static constexpr std::uint32_t kProxyTargetCount = 20;
 		static constexpr std::uint32_t kProxySRVSlotCount = 16;
-		static constexpr std::uint32_t kProxyTargetMetaCount = 100;
+		static constexpr std::uint32_t kProxyTargetMetaCount = static_cast<std::uint32_t>(RE::BSGraphics::RenderTargetID::kCount);
+		static_assert(kProxyTargetMetaCount == std::tuple_size_v<decltype(RE::BSGraphics::RenderTargetManager::renderTargetDataArray)>);
 		static constexpr std::array<std::uint32_t, kProxyTargetCount> kProxyTargets = {
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
@@ -227,14 +221,10 @@ namespace F4R_Upscaling
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMain),
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors),
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kRefractionNormals),
-			UnmappedRenderTargetID::kUIDownscaled,
-			UnmappedRenderTargetID::kUIDownscaledComposite,
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAlbedoSpecular),
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRPrepass),
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRDepth),
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSR),
-			UnmappedRenderTargetID::kLuminanceDownscale,
-			UnmappedRenderTargetID::kMainVerticalBlur,
 			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMenuBackground),
 		};
 		static constexpr std::array<std::uint32_t, 2> kProxyCompositeCopyOut = {
@@ -305,9 +295,7 @@ namespace F4R_Upscaling
 		std::uint32_t fullExtentDepthFrame = 0;
 
 		bool compositePassOpen = false;
-#if F4R_HAS_FSR3
-		std::unique_ptr<FidelityFX> fidelityFX;
-#endif
+		std::unique_ptr<IUpscalingProvider> activeProvider;
 
 	private:
 		bool CopyToMainRenderTarget(ID3D11Resource* a_source);
@@ -338,14 +326,11 @@ namespace F4R_Upscaling
 		std::uint32_t cachedHeight = 0;
 		DXGI_FORMAT cachedFormat = DXGI_FORMAT_UNKNOWN;
 		std::optional<Method> cachedMethod;
-#if F4R_HAS_XESS
-		std::optional<QualityMode> cachedQuality;
-#endif
 
 		std::uint32_t startupFrameGuard = 0;
 		bool initialized = false;
 		float prevScale = 1.0f;
-		Method lastWorkingMethod = Method::FSR3;
+		Method lastWorkingMethod = kSoleBackend != Method::Off ? kSoleBackend : Method::FSR3;
 		bool dlssUnsupportedLogged = false;
 	};
 }

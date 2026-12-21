@@ -4,6 +4,29 @@
 
 namespace F4R_Upscaling
 {
+	struct ChainTargetSlots
+	{
+		std::uint32_t depth = 0;
+		std::uint32_t refraction = 0;
+		std::uint32_t motion = 0;
+		std::uint32_t material = 0;
+		std::uint32_t vats = 0;
+	};
+
+	[[nodiscard]] inline bool ResolveChainTargetSlots(RE::BSGraphics::RendererData& a_rendererData, ChainTargetSlots& a_out)
+	{
+		a_out.depth = ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain);
+		a_out.refraction = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kRefractionNormals);
+		a_out.motion = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
+		a_out.material = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferAmbient);
+		a_out.vats = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
+		return a_out.depth < a_rendererData.depthStencilTargets.size() &&
+			   a_out.refraction < a_rendererData.renderTargets.size() &&
+			   a_out.motion < a_rendererData.renderTargets.size() &&
+			   a_out.material < a_rendererData.renderTargets.size() &&
+			   a_out.vats < a_rendererData.renderTargets.size();
+	}
+
 	class SavedPipelineState
 	{
 	public:
@@ -90,5 +113,42 @@ namespace F4R_Upscaling
 		ID3D11VertexShader* vertexShader = nullptr;
 		ID3D11InputLayout* inputLayout = nullptr;
 		D3D11_PRIMITIVE_TOPOLOGY topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+	};
+
+	class OutputMergerScope
+	{
+	public:
+		explicit OutputMergerScope(ID3D11DeviceContext* a_context)
+			: context(a_context)
+		{
+			if (!context) {
+				return;
+			}
+			context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, renderTargets.data(), &depthStencilView);
+			context->OMSetRenderTargets(0, nullptr, nullptr);
+		}
+
+		OutputMergerScope(const OutputMergerScope&) = delete;
+		OutputMergerScope(OutputMergerScope&&) = delete;
+		OutputMergerScope& operator=(const OutputMergerScope&) = delete;
+		OutputMergerScope& operator=(OutputMergerScope&&) = delete;
+
+		~OutputMergerScope()
+		{
+			if (!context) {
+				return;
+			}
+			context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, renderTargets.data(), depthStencilView);
+			for (auto*& renderTarget : renderTargets) {
+				SafeRelease(renderTarget);
+			}
+			SafeRelease(depthStencilView);
+			context = nullptr;
+		}
+
+	private:
+		ID3D11DeviceContext* context = nullptr;
+		std::array<ID3D11RenderTargetView*, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT> renderTargets{};
+		ID3D11DepthStencilView* depthStencilView = nullptr;
 	};
 }

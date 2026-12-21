@@ -155,6 +155,8 @@ namespace F4R_Upscaling
 			std::uint32_t a_height,
 			const char* a_tag);
 
+		void CopyExtentRegion(ID3D11DeviceContext* a_context, ID3D11Resource* a_destination, ID3D11Resource* a_source, std::uint32_t a_width, std::uint32_t a_height);
+
 		void RunComputePass(
 			ID3D11DeviceContext* a_ctx,
 			ID3D11ComputeShader* a_shader,

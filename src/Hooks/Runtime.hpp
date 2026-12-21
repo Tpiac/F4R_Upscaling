@@ -36,6 +36,17 @@ namespace
 		}
 	}
 
+	inline std::uintptr_t InstallCallHook(std::uintptr_t a_addr, void* a_hook, const char* a_name, bool a_checkOpcode)
+	{
+		if (a_checkOpcode && *reinterpret_cast<const std::uint8_t*>(a_addr) != kCallOpcode) {
+			LogHookResult(a_name, 0);
+			return 0;
+		}
+		const auto result = F4SE::GetTrampoline()->WriteCall5(a_addr, reinterpret_cast<std::uintptr_t>(a_hook));
+		LogHookResult(a_name, result);
+		return result;
+	}
+
 	inline LONG InstallDetour(void** a_func, void* a_thunk, const char* a_name)
 	{
 		LONG result = DetourTransactionBegin();

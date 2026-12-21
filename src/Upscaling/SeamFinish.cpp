@@ -2,24 +2,6 @@
 #include "Upscaling/Upscaling.hpp"
 #include "Upscaling/Device.hpp"
 
-#if F4R_HAS_STREAMLINE
-#include "Providers/Streamline.hpp"
-#endif
-#if F4R_HAS_XESS
-#include "Providers/XeSS.hpp"
-#endif
-
-#include "Shaders/WaterStencilNearestPS.hpp"
-#include "Shaders/ChainTargetsNearestPS.hpp"
-#include "Shaders/DepthRefractionResolvePS.hpp"
-#include "Shaders/SeamInputPackCS.hpp"
-#include "Shaders/FullscreenTriangleVS.hpp"
-#include "Shaders/EdgeClampUpscalePS.hpp"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-
 namespace F4R_Upscaling
 {
 	void Upscaling::ReturnChainToFullExtent()

@@ -2,7 +2,6 @@
 #include "Upscaling/Upscaling.hpp"
 #include "Upscaling/Device.hpp"
 
-#include <cmath>
 #include <cstring>
 
 namespace F4R_Upscaling
@@ -70,10 +69,7 @@ namespace F4R_Upscaling
 			DXGI_FORMAT a_textureFormat,
 			DXGI_FORMAT a_srvFormat)
 		{
-			DXGI_FORMAT uavFormat = a_srvFormat;
-			if (uavFormat == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB) {
-				uavFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
-			}
+			DXGI_FORMAT uavFormat = ToUnormFormat(a_srvFormat);
 
 			auto texture = std::make_unique<Texture2D>();
 			D3D11_TEXTURE2D_DESC texDesc = {};
@@ -346,10 +342,22 @@ namespace F4R_Upscaling
 			UnbindComputePipeline(a_ctx, a_numSRVs, 1, 1);
 		}
 
+		void CopyExtentRegion(ID3D11DeviceContext* a_context, ID3D11Resource* a_destination, ID3D11Resource* a_source, std::uint32_t a_width, std::uint32_t a_height)
+		{
+			D3D11_TEXTURE2D_DESC sourceDesc{};
+			static_cast<ID3D11Texture2D*>(a_source)->GetDesc(&sourceDesc);
+			D3D11_BOX box{};
+			box.right = std::min(a_width, sourceDesc.Width);
+			box.bottom = std::min(a_height, sourceDesc.Height);
+			box.back = 1;
+			a_context->CopySubresourceRegion(a_destination, 0, 0, 0, 0, a_source, 0, &box);
+		}
+
 		void FillViewDepthConstants(ViewDepthConstants& a_out)
 		{
 			const auto [cameraNear, cameraFar] = GetCameraNearFar();
 			a_out.cameraFar = cameraFar;
+			a_out.cameraNear = cameraNear;
 			a_out.cameraFarMinusNear = cameraFar - cameraNear;
 			a_out.cameraFarTimesNear = cameraFar * cameraNear;
 		}

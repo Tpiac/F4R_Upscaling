@@ -2,8 +2,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
 
-#include <cmath>
-
 #if F4R_HAS_STREAMLINE
 #include <sl_matrix_helpers.h>
 

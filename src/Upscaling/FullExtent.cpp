@@ -5,6 +5,24 @@
 #include "Shaders/DepthMirrorCS.hpp"
 #include "Shaders/ViewDepthLinearizeCS.hpp"
 
+namespace
+{
+	ID3D11ShaderResourceView* ResolveSwappedSRV(
+		ID3D11ShaderResourceView* a_bound,
+		const std::array<RE::BSGraphics::RenderTarget, F4R_Upscaling::Upscaling::kProxyTargetCount>& a_from,
+		const std::array<RE::BSGraphics::RenderTarget, F4R_Upscaling::Upscaling::kProxyTargetCount>& a_to)
+	{
+		for (std::uint32_t i = 0; i < F4R_Upscaling::Upscaling::kProxyTargetCount; ++i) {
+			auto* fromSRV = reinterpret_cast<ID3D11ShaderResourceView*>(a_from[i].srView);
+			auto* toSRV = reinterpret_cast<ID3D11ShaderResourceView*>(a_to[i].srView);
+			if (fromSRV && toSRV && a_bound == fromSRV) {
+				return toSRV;
+			}
+		}
+		return nullptr;
+	}
+}
+
 namespace F4R_Upscaling
 {
 	bool Upscaling::StageExtentDepth()
@@ -219,12 +237,8 @@ namespace F4R_Upscaling
 			auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(scaledProxies[i].texture);
 			D3D11_TEXTURE2D_DESC proxyDesc{};
 			proxyTexture->GetDesc(&proxyDesc);
-			D3D11_BOX box{};
-			box.right = static_cast<LONG>(proxyDesc.Width);
-			box.bottom = static_cast<LONG>(proxyDesc.Height);
-			box.back = 1;
-			ctx->CopySubresourceRegion(proxyTexture, 0, 0, 0, 0,
-				reinterpret_cast<ID3D11Texture2D*>(fullScaledTargets[i].texture), 0, &box);
+			detail::CopyExtentRegion(ctx, proxyTexture,
+				reinterpret_cast<ID3D11Texture2D*>(fullScaledTargets[i].texture), proxyDesc.Width, proxyDesc.Height);
 		}
 
 		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, &savedPassDSV);
@@ -297,14 +311,7 @@ namespace F4R_Upscaling
 		ApplyScaledTargetMetadata(a_takeMetadataSnapshot);
 
 		SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
-			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-				auto* originalSRV = reinterpret_cast<ID3D11ShaderResourceView*>(fullScaledTargets[i].srView);
-				auto* proxySRV = reinterpret_cast<ID3D11ShaderResourceView*>(scaledProxies[i].srView);
-				if (originalSRV && proxySRV && a_bound == originalSRV) {
-					return proxySRV;
-				}
-			}
-			return nullptr;
+			return ResolveSwappedSRV(a_bound, fullScaledTargets, scaledProxies);
 		});
 
 		DropDynamicResolutionToFullExtent(rtMgr);
@@ -379,11 +386,7 @@ namespace F4R_Upscaling
 					if (proxyTexture && originalTexture) {
 						D3D11_TEXTURE2D_DESC proxyDesc{};
 						proxyTexture->GetDesc(&proxyDesc);
-						D3D11_BOX box{};
-						box.right = static_cast<LONG>(proxyDesc.Width);
-						box.bottom = static_cast<LONG>(proxyDesc.Height);
-						box.back = 1;
-						ctx->CopySubresourceRegion(originalTexture, 0, 0, 0, 0, proxyTexture, 0, &box);
+						detail::CopyExtentRegion(ctx, originalTexture, proxyTexture, proxyDesc.Width, proxyDesc.Height);
 					}
 				}
 				rendererData->renderTargets[slot] = fullScaledTargets[i];
@@ -392,14 +395,7 @@ namespace F4R_Upscaling
 
 		if (ctx) {
 			SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
-				for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-					auto* originalSRV = reinterpret_cast<ID3D11ShaderResourceView*>(fullScaledTargets[i].srView);
-					auto* proxySRV = reinterpret_cast<ID3D11ShaderResourceView*>(scaledProxies[i].srView);
-					if (originalSRV && proxySRV && a_bound == proxySRV) {
-						return originalSRV;
-					}
-				}
-				return nullptr;
+				return ResolveSwappedSRV(a_bound, scaledProxies, fullScaledTargets);
 			});
 		}
 

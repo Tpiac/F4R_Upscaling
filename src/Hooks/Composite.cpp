@@ -66,41 +66,28 @@ namespace F4R_Upscaling
 {
 	void InstallDeferredCompositeRenderPassHook()
 	{
-		{
-			if (IsOG()) {
-				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x8DC);
-				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeRenderPass));
-				g_originalDeferredCompositeRenderPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
-				LogHookResult("Hook_DeferredCompositeRenderPass", result);
-			}
+		if (IsOG()) {
+			auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x8DC);
+			auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_DeferredCompositeRenderPass), "Hook_DeferredCompositeRenderPass", false);
+			g_originalDeferredCompositeRenderPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
 		}
 	}
 
 	void InstallDeferredCompositeFogPassHook()
 	{
-		{
-			if (IsOG()) {
-				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x989);
-				auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeFogPass));
-				g_originalDeferredCompositeFogPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
-				LogHookResult("Hook_DeferredCompositeFogPass", result);
-			}
+		if (IsOG()) {
+			auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x989);
+			auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_DeferredCompositeFogPass), "Hook_DeferredCompositeFogPass", false);
+			g_originalDeferredCompositeFogPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
 		}
 	}
 
 	void InstallDeferredCompositeEndHook()
 	{
-		{
-			if (IsOG()) {
-				auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0xA1E);
-				bool hooked = false;
-				if (*reinterpret_cast<std::uint8_t*>(addr) == kCallOpcode) {
-					auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_DeferredCompositeEnd));
-					g_originalDeferredCompositeEnd = reinterpret_cast<DeferredCompositeEndFunc*>(result);
-					hooked = result != 0;
-				}
-				LogHookResult("Hook_DeferredCompositeEnd", hooked ? 1 : 0);
-			}
+		if (IsOG()) {
+			auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0xA1E);
+			auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_DeferredCompositeEnd), "Hook_DeferredCompositeEnd", true);
+			g_originalDeferredCompositeEnd = reinterpret_cast<DeferredCompositeEndFunc*>(result);
 		}
 	}
 }

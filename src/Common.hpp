@@ -109,26 +109,21 @@ namespace F4R_Upscaling
 		return !IsAE() && !IsNG();
 	}
 
-	inline void GetCameraNearFar(float& a_near, float& a_far)
-	{
-		if (IsOG()) {
-			a_near = *reinterpret_cast<float*>(
-				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0xE281 } }.GetAddress());
-			a_far = *reinterpret_cast<float*>(
-				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0xEA19D } }.GetAddress());
-		}
-		else {
-			a_near = *reinterpret_cast<float*>(
-				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0x296532 } }.GetAddress());
-			a_far = *reinterpret_cast<float*>(
-				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0x296533 } }.GetAddress());
-		}
-	}
-
 	[[nodiscard]] inline std::pair<float, float> GetCameraNearFar() noexcept
 	{
 		std::pair<float, float> nearFar{ 0.0f, 1.0f };
-		GetCameraNearFar(nearFar.first, nearFar.second);
+		if (IsOG()) {
+			nearFar.first = *reinterpret_cast<float*>(
+				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0xE281 } }.GetAddress());
+			nearFar.second = *reinterpret_cast<float*>(
+				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0xEA19D } }.GetAddress());
+		}
+		else {
+			nearFar.first = *reinterpret_cast<float*>(
+				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0x296532 } }.GetAddress());
+			nearFar.second = *reinterpret_cast<float*>(
+				REL::Relocation<std::uintptr_t>{ REL::Id<>{ 0x296533 } }.GetAddress());
+		}
 		return nearFar;
 	}
 
@@ -206,14 +201,6 @@ namespace F4R_Upscaling
 	{
 		a_state.offsetX = 0.0f;
 		a_state.offsetY = 0.0f;
-	}
-
-	namespace UnmappedRenderTargetID
-	{
-		inline constexpr std::uint32_t kUIDownscaled = 24;
-		inline constexpr std::uint32_t kUIDownscaledComposite = 25;
-		inline constexpr std::uint32_t kMainVerticalBlur = 68;
-		inline constexpr std::uint32_t kLuminanceDownscale = 70;
 	}
 
 	using SetCurrentViewportDefaultFunc = void(RE::BSGraphics::RenderTargetManager*);
@@ -360,6 +347,11 @@ namespace F4R_Upscaling
 			return nullptr;
 		}
 		return (g_enbLoaded && g_realContext) ? g_realContext : reinterpret_cast<ID3D11DeviceContext*>(rd->context);
+	}
+
+	[[nodiscard]] inline DXGI_FORMAT ToUnormFormat(DXGI_FORMAT a_format) noexcept
+	{
+		return a_format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ? DXGI_FORMAT_R8G8B8A8_UNORM : a_format;
 	}
 
 	[[nodiscard]] inline std::string DxgiFormatName(DXGI_FORMAT a_format)

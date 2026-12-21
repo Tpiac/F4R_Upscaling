@@ -7,8 +7,6 @@
 #include "Providers/Streamline.hpp"
 #endif
 
-#include <algorithm>
-#include <cmath>
 #include <format>
 #include <string>
 #include <string_view>

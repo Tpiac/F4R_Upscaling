@@ -14,7 +14,6 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
-#include <memory>
 
 namespace
 {

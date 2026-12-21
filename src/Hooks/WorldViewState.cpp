@@ -49,9 +49,8 @@ namespace F4R_Upscaling
 		const auto viewportCall = ResolveAddr(RE::ID::DrawWorld::Begin, 0x26, RE::ID::DrawWorld::Begin, 0x26);
 		const auto viewportTarget = REL::Relocation{ RE::ID::BSGraphics::RenderTargetManager::SetUseDynamicResolutionViewportAsDefaultViewport }.GetAddress();
 		if (CallsInto(viewportCall, viewportTarget)) {
-			auto result = F4SE::GetTrampoline()->WriteCall5(viewportCall, reinterpret_cast<std::uintptr_t>(&Hook_DrawWorldBegin_ViewportDefault));
+			auto result = InstallCallHook(viewportCall, reinterpret_cast<void*>(&Hook_DrawWorldBegin_ViewportDefault), "DrawWorldBegin_ViewportDefault", false);
 			g_originalViewportDefault = reinterpret_cast<SetViewportDefaultFunc*>(result);
-			LogHookResult("DrawWorldBegin_ViewportDefault", result);
 		}
 		else {
 			F4R_Upscaling::g_logger->LogWarning(
@@ -62,9 +61,8 @@ namespace F4R_Upscaling
 		const auto temporalCall = ResolveAddr(RE::ID::DrawWorld::Begin, 0x3C1, RE::ID::DrawWorld::Begin, 0x38C);
 		const auto temporalTarget = REL::Relocation{ RE::ID::BSGraphics::State::UpdateTemporalData }.GetAddress();
 		if (CallsInto(temporalCall, temporalTarget)) {
-			auto result = F4SE::GetTrampoline()->WriteCall5(temporalCall, reinterpret_cast<std::uintptr_t>(&Hook_UpdateTemporalData));
+			auto result = InstallCallHook(temporalCall, reinterpret_cast<void*>(&Hook_UpdateTemporalData), "DrawWorldBegin_UpdateTemporalData", false);
 			g_originalUpdateTemporalData = reinterpret_cast<UpdateTemporalDataFunc*>(result);
-			LogHookResult("DrawWorldBegin_UpdateTemporalData", result);
 		}
 		else {
 			F4R_Upscaling::g_logger->LogWarning(

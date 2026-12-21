@@ -1,6 +1,5 @@
 set_xmakever("3.0.0")
 
--- Plugin metadata (mirrors the old CMakeLists.txt cache variables).
 local plugin_author  = "Tpiac"
 local plugin_version = "1.5.2.0"
 local plugin_license = "GPL-3.0-or-later"
@@ -120,7 +119,6 @@ target(variant, function()
     end
 
     -- Generate XsePluginInfo.cpp and Win32Version.rc from the .in templates
-    -- (replaces ConfigureXsePluginInfo.cmake).
     on_load(function(target)
         local variables = {
             COMMONLIB_PLUGIN_NAME = variant,
@@ -157,7 +155,6 @@ target(variant, function()
         end
     end)
 
-    -- Route the plugin into the game/mods folder (replaces ConfigureXseOutputPath.cmake).
     on_config(function(target)
         if os.getenv("XSE_FO4_MODS_PATH") then
             target:set("installdir", path.join(os.getenv("XSE_FO4_MODS_PATH"), target:name()))
@@ -179,7 +176,6 @@ target(variant, function()
     end)
 
     -- XSE_FO4_DO_PARENT_COPY: drop the binaries next to the project,
-    -- like the old POST_BUILD copy in ConfigureXseOutputPath.cmake.
     after_build(function(target)
         if os.getenv("XSE_FO4_DO_PARENT_COPY") then
             local destination = path.join(os.projectdir(), "..")

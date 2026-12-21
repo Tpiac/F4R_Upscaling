@@ -1,9 +1,6 @@
 #include "Providers/FidelityFX.hpp"
 #include "PCH.hpp"
-#include "Upscaling/Upscaling.hpp"
 
-#include <algorithm>
-#include <cmath>
 #include <cstring>
 #include <utility>
 
@@ -126,7 +123,9 @@ namespace F4R_Upscaling
 		float jitterX,
 		float jitterY,
 		std::uint32_t renderWidth,
-		std::uint32_t renderHeight)
+		std::uint32_t renderHeight,
+		float sharpness,
+		bool resetHistory)
 	{
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		if (!rendererData) {
@@ -137,8 +136,6 @@ namespace F4R_Upscaling
 		if (!ctx) {
 			return nullptr;
 		}
-
-		auto& aa = Upscaling::GetSingleton();
 
 		const auto* timer = RE::BSTimer::GetSingleton();
 		const float frameTimeDelta = timer ? timer->realTimeDelta.count() * 1000.0f : 0.0f;
@@ -177,11 +174,11 @@ namespace F4R_Upscaling
 		dispatch.jitterOffset.y = -jitterY;
 		dispatch.motionVectorScale.x = static_cast<float>(renderWidth);
 		dispatch.motionVectorScale.y = static_cast<float>(renderHeight);
-		dispatch.enableSharpening = aa.settings.sharpness > 0.0f;
-		dispatch.sharpness = std::clamp(aa.settings.sharpness, 0.0f, 1.0f);
+		dispatch.enableSharpening = sharpness > 0.0f;
+		dispatch.sharpness = std::clamp(sharpness, 0.0f, 1.0f);
 		dispatch.frameTimeDelta = frameTimeDelta;
 		dispatch.preExposure = 1.0f;
-		dispatch.reset = aa.resetHistory;
+		dispatch.reset = resetHistory;
 		dispatch.cameraNear = cameraNear;
 		dispatch.cameraFar = cameraFar;
 		dispatch.cameraFovAngleVertical = cameraFovAngleVertical;

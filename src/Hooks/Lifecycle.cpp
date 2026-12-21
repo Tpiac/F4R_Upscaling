@@ -53,25 +53,20 @@ namespace F4R_Upscaling
 {
 	void InstallLoadingResetDynamicResolutionHook()
 	{
-		{
-			auto addr = ResolveAddr(REL::Id<>{ 135719 }, 0x2BD, REL::Id<>{ 0x225209 }, 0x275);
-			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_Loading_ResetDynamicResolution));
-			g_originalLoading_ResetDynamicResolution = reinterpret_cast<Loading_ResetDynamicResolutionFunc*>(result);
-			LogHookResult("Loading_ResetDynamicResolution", result);
-		}
+		auto addr = ResolveAddr(REL::Id<>{ 135719 }, 0x2BD, REL::Id<>{ 0x225209 }, 0x275);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_Loading_ResetDynamicResolution), "Loading_ResetDynamicResolution", false);
+		g_originalLoading_ResetDynamicResolution = reinterpret_cast<Loading_ResetDynamicResolutionFunc*>(result);
 	}
 
 	void InstallImageSpaceRestoreDynamicResolutionHook()
 	{
-		{
-			if (!g_originalImageSpace_RestoreDynamicResolution) {
-				const auto addr = (IsAE() || IsNG()) ? REL::Relocation{ REL::Id<>{ 0x235FF2 } }.GetAddress() : REL::Relocation{ REL::Id<>{ 587723 } }.GetAddress();
-				g_originalImageSpace_RestoreDynamicResolution = reinterpret_cast<ImageSpace_RestoreDynamicResolutionFunc*>(addr);
-				InstallDetour(
-					reinterpret_cast<void**>(&g_originalImageSpace_RestoreDynamicResolution),
-					reinterpret_cast<void*>(&Hook_ImageSpace_RestoreDynamicResolution),
-					"ImageSpace_RestoreDynamicResolution");
-			}
+		if (!g_originalImageSpace_RestoreDynamicResolution) {
+			const auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0, REL::Id<>{ 0x235FF2 }, 0);
+			g_originalImageSpace_RestoreDynamicResolution = reinterpret_cast<ImageSpace_RestoreDynamicResolutionFunc*>(addr);
+			InstallDetour(
+				reinterpret_cast<void**>(&g_originalImageSpace_RestoreDynamicResolution),
+				reinterpret_cast<void*>(&Hook_ImageSpace_RestoreDynamicResolution),
+				"ImageSpace_RestoreDynamicResolution");
 		}
 	}
 }

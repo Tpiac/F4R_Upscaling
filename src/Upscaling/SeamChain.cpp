@@ -3,42 +3,9 @@
 #include "Upscaling/Device.hpp"
 #include "Upscaling/SeamState.hpp"
 
-#if F4R_HAS_STREAMLINE
-#include "Providers/Streamline.hpp"
-#endif
-#if F4R_HAS_XESS
-#include "Providers/XeSS.hpp"
-#endif
-
-#include "Shaders/WaterStencilNearestPS.hpp"
-#include "Shaders/ChainTargetsNearestPS.hpp"
-#include "Shaders/DepthRefractionResolvePS.hpp"
-#include "Shaders/SeamInputPackCS.hpp"
-#include "Shaders/FullscreenTriangleVS.hpp"
-#include "Shaders/EdgeClampUpscalePS.hpp"
-
-#include <algorithm>
-#include <array>
-#include <cmath>
-
 namespace
 {
-	void CopyExtentRegion(
-		ID3D11DeviceContext* a_context,
-		ID3D11Resource* a_destination,
-		ID3D11Resource* a_source,
-		std::uint32_t a_width,
-		std::uint32_t a_height)
-	{
-		constexpr std::uint32_t kEdgeTapMargin = 1;
-		D3D11_TEXTURE2D_DESC sourceDesc{};
-		static_cast<ID3D11Texture2D*>(a_source)->GetDesc(&sourceDesc);
-		D3D11_BOX box{};
-		box.right = std::min(a_width + kEdgeTapMargin, sourceDesc.Width);
-		box.bottom = std::min(a_height + kEdgeTapMargin, sourceDesc.Height);
-		box.back = 1;
-		a_context->CopySubresourceRegion(a_destination, 0, 0, 0, 0, a_source, 0, &box);
-	}
+	constexpr std::uint32_t kEdgeTapMargin = 1;
 }
 
 namespace F4R_Upscaling
@@ -54,23 +21,15 @@ namespace F4R_Upscaling
 
 		vatsMaskWritten = false;
 
-		const std::uint32_t depthSlot = ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain);
-		const std::uint32_t refractionSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kRefractionNormals);
-		const std::uint32_t motionSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
-		const std::uint32_t materialSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferAmbient);
-		const std::uint32_t vatsSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
-		if (depthSlot >= rendererData->depthStencilTargets.size() ||
-			refractionSlot >= rendererData->renderTargets.size() ||
-			motionSlot >= rendererData->renderTargets.size() ||
-			materialSlot >= rendererData->renderTargets.size() ||
-			vatsSlot >= rendererData->renderTargets.size()) {
+		ChainTargetSlots slots{};
+		if (!ResolveChainTargetSlots(*rendererData, slots)) {
 			return;
 		}
 
-		auto& depthTarget = rendererData->depthStencilTargets[depthSlot];
-		auto& refractionTarget = rendererData->renderTargets[refractionSlot];
-		auto& motionTarget = rendererData->renderTargets[motionSlot];
-		auto& materialTarget = rendererData->renderTargets[materialSlot];
+		auto& depthTarget = rendererData->depthStencilTargets[slots.depth];
+		auto& refractionTarget = rendererData->renderTargets[slots.refraction];
+		auto& motionTarget = rendererData->renderTargets[slots.motion];
+		auto& materialTarget = rendererData->renderTargets[slots.material];
 
 		if (!fullscreenTriangleVS || !depthRefractionShader || !chainTargetsShader || !seamResolveCB || !seamLinearClamp || !seamRasterizer || !seamBlend || !seamDepthWriteState) {
 			return;
@@ -109,7 +68,7 @@ namespace F4R_Upscaling
 
 		WriteAboveWaterStencil(depthTarget);
 
-		ResolveMotionAndMasks(a_width, a_height, motionTarget, materialTarget, vatsSlot);
+		ResolveMotionAndMasks(a_width, a_height, motionTarget, materialTarget, slots.vats);
 
 		ID3D11ShaderResourceView* nullSRVs[3] = {};
 		ctx->PSSetShaderResources(0, 3, nullSRVs);
@@ -127,8 +86,8 @@ namespace F4R_Upscaling
 		if (copiesAvailable && targetsAvailable) {
 			ctx->CopyResource(chainDepthCopy->resource, reinterpret_cast<ID3D11Resource*>(a_depthTarget.texture));
 
-			CopyExtentRegion(ctx, chainRefractionCopy->resource,
-				reinterpret_cast<ID3D11Resource*>(a_refractionTarget.texture), a_width, a_height);
+			detail::CopyExtentRegion(ctx, chainRefractionCopy->resource,
+				reinterpret_cast<ID3D11Resource*>(a_refractionTarget.texture), a_width + kEdgeTapMargin, a_height + kEdgeTapMargin);
 
 			ID3D11RenderTargetView* rtvs[1] = { reinterpret_cast<ID3D11RenderTargetView*>(a_refractionTarget.rtView) };
 			ctx->OMSetRenderTargets(1, rtvs, reinterpret_cast<ID3D11DepthStencilView*>(a_depthTarget.dsView[0]));
@@ -186,10 +145,10 @@ namespace F4R_Upscaling
 		const bool copiesAvailable = chainMotionCopy && chainMotionCopy->srv && chainMaterialCopy && chainMaterialCopy->srv;
 		const bool targetsAvailable = a_motionTarget.texture && a_motionTarget.rtView && a_materialTarget.texture && a_materialTarget.rtView;
 		if (copiesAvailable && targetsAvailable) {
-			CopyExtentRegion(ctx, chainMotionCopy->resource,
-				reinterpret_cast<ID3D11Resource*>(a_motionTarget.texture), a_width, a_height);
-			CopyExtentRegion(ctx, chainMaterialCopy->resource,
-				reinterpret_cast<ID3D11Resource*>(a_materialTarget.texture), a_width, a_height);
+			detail::CopyExtentRegion(ctx, chainMotionCopy->resource,
+				reinterpret_cast<ID3D11Resource*>(a_motionTarget.texture), a_width + kEdgeTapMargin, a_height + kEdgeTapMargin);
+			detail::CopyExtentRegion(ctx, chainMaterialCopy->resource,
+				reinterpret_cast<ID3D11Resource*>(a_materialTarget.texture), a_width + kEdgeTapMargin, a_height + kEdgeTapMargin);
 
 			ID3D11RenderTargetView* rtvs[3] = {
 				reinterpret_cast<ID3D11RenderTargetView*>(a_motionTarget.rtView),

@@ -16,6 +16,20 @@ namespace
 	TAA_OffWhileUpscFunc* g_originalTAA_OffWhileUpsc = nullptr;
 	std::optional<REL::Hooks::Vft<TAA_OffWhileUpscFunc>> g_vftTAA_OffWhileUpsc;
 
+	using LensFlare_RenderFunc = void(RE::NiCamera*);
+	LensFlare_RenderFunc* g_originalLensFlare_Render = nullptr;
+
+	void Hook_LensFlare_Render(RE::NiCamera* a_camera)
+	{
+		auto& up = Upscaling::GetSingleton();
+		const bool proxyPassOpen = up.scaledTargetsOverridden || up.sslrPassOpen || up.compositePassOpen;
+		const bool staged = up.upsclEnabled && IsScaledScale(up.currentScale) && !proxyPassOpen && up.StageExtentDepth();
+		g_originalLensFlare_Render(a_camera);
+		if (staged) {
+			up.UnstageExtentDepth();
+		}
+	}
+
 	bool Hook_TAA_OffWhileUpsc(ImageSpaceEffectTemporalAA* a_this)
 	{
 		auto& up = Upscaling::GetSingleton();
@@ -39,7 +53,7 @@ namespace
 		auto& up = Upscaling::GetSingleton();
 
 		const bool fullRange = a_p2 == kEffectWorldCamera && a_p3 == kEffectFullScreenColor;
-		up.seamRanThisScope = true;
+		up.seamRangeHookEntered = true;
 
 		if (fullRange) {
 			up.RunSeamForRange();
@@ -53,31 +67,38 @@ namespace F4R_Upscaling
 {
 	void InstallTAAOffWhileUpscHook()
 	{
-		{
-			if (!g_vftTAA_OffWhileUpsc) {
-				g_vftTAA_OffWhileUpsc.emplace(
-					"ImageSpaceEffectTemporalAA",
-					RE::VTABLE::ImageSpaceEffectTemporalAA[0],
-					8,
-					&Hook_TAA_OffWhileUpsc,
-					F4R_Upscaling::g_logger);
-				g_vftTAA_OffWhileUpsc->Setup(**F4SE::GetTrampoline());
-				g_vftTAA_OffWhileUpsc->Enable();
-				g_originalTAA_OffWhileUpsc = g_vftTAA_OffWhileUpsc->get();
-				if (!g_vftTAA_OffWhileUpsc->GetIsEnabled()) {
-					LogHookResult("TAA_OffWhileUpsc", 0);
-				}
+		if (!g_vftTAA_OffWhileUpsc) {
+			g_vftTAA_OffWhileUpsc.emplace(
+				"ImageSpaceEffectTemporalAA",
+				RE::VTABLE::ImageSpaceEffectTemporalAA[0],
+				8,
+				&Hook_TAA_OffWhileUpsc,
+				F4R_Upscaling::g_logger);
+			g_vftTAA_OffWhileUpsc->Setup(**F4SE::GetTrampoline());
+			g_vftTAA_OffWhileUpsc->Enable();
+			g_originalTAA_OffWhileUpsc = g_vftTAA_OffWhileUpsc->get();
+			if (!g_vftTAA_OffWhileUpsc->GetIsEnabled()) {
+				LogHookResult("TAA_OffWhileUpsc", 0);
 			}
 		}
 	}
 
 	void InstallRenderEffectRangeHook()
 	{
-		{
-			auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0x9F, REL::Id<>{ 0x235FF2 }, 0x83);
-			auto result = F4SE::GetTrampoline()->WriteCall5(addr, reinterpret_cast<std::uintptr_t>(&Hook_RenderEffectRange));
-			g_originalRenderEffectRange = reinterpret_cast<RenderEffectRangeFunc*>(result);
-			LogHookResult("RenderEffectRange", result);
+		auto addr = ResolveAddr(REL::Id<>{ 587723 }, 0x9F, REL::Id<>{ 0x235FF2 }, 0x83);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_RenderEffectRange), "RenderEffectRange", false);
+		g_originalRenderEffectRange = reinterpret_cast<RenderEffectRangeFunc*>(result);
+	}
+
+	void InstallLensFlareDepthOverrideHook()
+	{
+		if (!g_originalLensFlare_Render) {
+			const auto addr = ResolveAddr(REL::Id<>{ 676108 }, 0, REL::Id<>{ 2317547 }, 0);
+			g_originalLensFlare_Render = reinterpret_cast<LensFlare_RenderFunc*>(addr);
+			InstallDetour(
+				reinterpret_cast<void**>(&g_originalLensFlare_Render),
+				reinterpret_cast<void*>(&Hook_LensFlare_Render),
+				"LensFlare_Render");
 		}
 	}
 }

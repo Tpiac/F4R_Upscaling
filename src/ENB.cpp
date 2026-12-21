@@ -37,10 +37,6 @@ void ExtractRealD3D11()
 	g_realContext = *reinterpret_cast<ID3D11DeviceContext**>(reinterpret_cast<std::uint8_t*>(wrappedCtx) + ctxOffset);
 
 	if (g_realDevice && g_realContext && g_realDevice != wrappedDev) {
-		g_realDevice->AddRef();
-		g_realDevice->Release();
-		g_realContext->AddRef();
-		g_realContext->Release();
 		F4R_Upscaling::g_logger->LogInformation("ENB D3D11 proxy bypassed (dev+0x{:X}, ctx+0x{:X})", devOffset, ctxOffset);
 	}
 	else {

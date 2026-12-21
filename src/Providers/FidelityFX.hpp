@@ -34,7 +34,9 @@ namespace F4R_Upscaling
 			float jitterX,
 			float jitterY,
 			std::uint32_t renderWidth,
-			std::uint32_t renderHeight);
+			std::uint32_t renderHeight,
+			float sharpness,
+			bool resetHistory);
 	};
 }
 #endif
