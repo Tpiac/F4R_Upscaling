@@ -23,8 +23,8 @@
 #include <d3d11.h>
 #include <d3d12.h>
 
-#if !defined(F4R_HAS_DLSS) || !defined(F4R_HAS_FSR3) || !defined(F4R_HAS_XESS) || !defined(F4R_HAS_STREAMLINE) || !defined(F4R_DEFAULT_Method)
-#error "Build configuration is missing: F4R_HAS_DLSS/F4R_HAS_FSR3/F4R_HAS_XESS/F4R_HAS_STREAMLINE/F4R_DEFAULT_Method (see xmake.lua)"
+#if !defined(F4R_HAS_DLSS) || !defined(F4R_HAS_FSR3) || !defined(F4R_HAS_XESS) || !defined(F4R_HAS_STREAMLINE) || !defined(F4R_DEFAULT_METHOD)
+#error "Build configuration is missing: F4R_HAS_DLSS/F4R_HAS_FSR3/F4R_HAS_XESS/F4R_HAS_STREAMLINE/F4R_DEFAULT_METHOD (see xmake.lua)"
 #endif
 
 #if F4R_HAS_DLSS && !F4R_HAS_STREAMLINE
@@ -231,7 +231,7 @@ namespace F4R_Upscaling
 	inline constexpr bool kHasXeSS = F4R_HAS_XESS != 0;
 	inline constexpr std::int32_t kBackendCount = (kHasDLSS ? 1 : 0) + (kHasFSR3 ? 1 : 0) + (kHasXeSS ? 1 : 0);
 	inline constexpr Method kSoleBackend = kBackendCount == 1 ? (kHasDLSS ? Method::DLSS : (kHasFSR3 ? Method::FSR3 : Method::XeSS)) : Method::Off;
-	inline constexpr Method kDefaultMethod = static_cast<Method>(F4R_DEFAULT_Method);
+	inline constexpr Method kDefaultMethod = static_cast<Method>(F4R_DEFAULT_METHOD);
 
 	enum class DLSSPresetChoice : std::int32_t
 	{
