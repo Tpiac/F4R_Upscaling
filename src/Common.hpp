@@ -243,12 +243,45 @@ namespace F4R_Upscaling
 		Performance = 3
 	};
 
+	namespace detail
+	{
+		inline std::string_view MethodName(Method a_method)
+		{
+			switch (a_method) {
+				case Method::FSR3:
+					return "FSR3";
+				case Method::DLSS:
+					return "DLSS";
+				case Method::XeSS:
+					return "XeSS";
+				case Method::Off:
+					return "Off";
+			}
+			return "Off";
+		}
+
+		inline std::string_view QualityName(QualityMode a_qualityMode)
+		{
+			switch (a_qualityMode) {
+				case QualityMode::Quality:
+					return "Quality";
+				case QualityMode::Balanced:
+					return "Balanced";
+				case QualityMode::Performance:
+					return "Performance";
+				case QualityMode::Native:
+				default:
+					return "Native";
+			}
+		}
+	}
+
 	struct Settings
 	{
 		Method method = kDefaultMethod;
 
 		float sharpness = 0.5f;
-		float anisotropicMipBias = -0.0001f;
+		float anisotropicMipBias = 0.0f;
 		QualityMode qualityMode = QualityMode::Native;
 
 		float qualityScale = 0.6666667f;

@@ -1,6 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 #include "Config.hpp"
 
 #if F4R_HAS_STREAMLINE
@@ -28,6 +28,9 @@ namespace F4R_Upscaling
 		constexpr float kReflexFPSLimitMin = 20.0f;
 		constexpr float kReflexFPSLimitMax = 240.0f;
 		constexpr std::size_t kFXAAEffectIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SHADER_FXAA);
+		inline constexpr std::array<std::string_view, 4> kDLSSPresetLetters{
+			"J", "K", "L", "M"
+		};
 
 		template <class T>
 		bool AssignIfChanged(T& a_destination, const T& a_source)
@@ -37,6 +40,20 @@ namespace F4R_Upscaling
 			}
 			a_destination = a_source;
 			return true;
+		}
+
+		std::string FormatLogBias(float a_value)
+		{
+			std::string value = std::format("{:.4f}", a_value);
+			const std::size_t dot = value.find('.');
+			if (dot != std::string::npos) {
+				std::size_t end = value.size();
+				while (end > dot + 2 && value[end - 1] == '0') {
+					--end;
+				}
+				value.resize(end);
+			}
+			return value;
 		}
 
 		Settings ParseSettings(const Config& a_config, const Settings& a_current)
@@ -85,21 +102,21 @@ namespace F4R_Upscaling
 		else {
 			if constexpr (kHasDLSS) {
 				if (settings.method == Method::DLSS) {
-					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} DLSSPreset={} sharpness={} reflex={} mipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} DLSSPreset={} sharpness={} reflex={} AnisoMipBias={}",
 						methodName, qname,
-						detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)),
+						kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)),
 						settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
-						settings.anisotropicMipBias);
+						FormatLogBias(settings.anisotropicMipBias));
 				}
 				else {
-					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} reflex={} mipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} reflex={} AnisoMipBias={}",
 						methodName, qname, settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
-						settings.anisotropicMipBias);
+						FormatLogBias(settings.anisotropicMipBias));
 				}
 			}
 			else {
-				F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} mipBias={}",
-					methodName, qname, settings.sharpness, settings.anisotropicMipBias);
+				F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} AnisoMipBias={}",
+					methodName, qname, settings.sharpness, FormatLogBias(settings.anisotropicMipBias));
 			}
 		}
 
@@ -149,15 +166,14 @@ namespace F4R_Upscaling
 		if constexpr (kBackendCount > 1) {
 			const Method requested = parsed.method;
 			if (requested != settings.method) {
-				DLSSUnsupportedLogged = false;
+				provider.DLSSUnsupportedLogged = false;
 #if F4R_HAS_DLSS
 				auto& streamline = Streamline::GetSingleton();
 				if (requested == Method::DLSS && streamline.initialized && !streamline.featureDLSS) {
-					settings.method = lastWorkingMethod;
-					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
-					DLSSUnsupportedLogged = true;
-					resetHistory = true;
-					nativeFallbackLatched = false;
+					settings.method = provider.lastWorkingMethod;
+					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(provider.lastWorkingMethod));
+					provider.DLSSUnsupportedLogged = true;
+					runOutcome.InvalidateFrameHistory();
 				}
 				else
 #endif
@@ -169,13 +185,12 @@ namespace F4R_Upscaling
 					else if (requested == Method::DLSS) {
 						switchedToDLSS = true;
 						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=DLSS DLSSPreset={}",
-							detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
+							kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
 					}
 					else {
 						F4R_Upscaling::g_logger->LogInformation("Settings updated: method={}", detail::MethodName(requested));
 					}
-					resetHistory = true;
-					nativeFallbackLatched = false;
+					runOutcome.InvalidateFrameHistory();
 				}
 			}
 		}
@@ -214,13 +229,13 @@ namespace F4R_Upscaling
 				settings.method == Method::DLSS &&
 				!switchedToDLSS) {
 				F4R_Upscaling::g_logger->LogInformation("Settings updated: DLSSPreset={}",
-					detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
+					kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
 			}
 		}
 
 		const bool mipBiasChanged = AssignIfChanged(settings.anisotropicMipBias, parsed.anisotropicMipBias);
 		if (mipBiasChanged) {
-			samplerCacheValid = false;
+			sampler.InvalidateCache();
 		}
 
 		if (qualityChanged || sharpnessChanged || reflexChanged || mipBiasChanged || scalesChanged) {
@@ -240,29 +255,19 @@ namespace F4R_Upscaling
 				line += scalesDesc;
 			}
 			if (mipBiasChanged) {
-				std::string value = std::format("{:.4f}", settings.anisotropicMipBias);
-				const std::size_t dot = value.find('.');
-				if (dot != std::string::npos) {
-					std::size_t end = value.size();
-					while (end > dot + 2 && value[end - 1] == '0') {
-						--end;
-					}
-					value.resize(end);
-				}
-				line += " mipBias=";
-				line += value;
+				line += " AnisoMipBias=";
+				line += FormatLogBias(settings.anisotropicMipBias);
 			}
 			F4R_Upscaling::g_logger->LogInformation("{}", line);
-			if (nativeFallbackLatched) {
-				nativeFallbackLatched = false;
-				resetHistory = true;
+			if (runOutcome.IsNativeFallbackLatched()) {
+				runOutcome.InvalidateFrameHistory();
 			}
 		}
 	}
 
 	void Upscaling::RequestReset()
 	{
-		resetHistory = true;
+		runOutcome.resetHistory = true;
 	}
 
 	void Upscaling::UpdateGameSettings()
@@ -286,19 +291,19 @@ namespace F4R_Upscaling
 
 	bool Upscaling::OwnsFrameState() const noexcept
 	{
-		return upsclEnabled && IsStartupGuardPassed() && settings.method != Method::Off && !nativeFallbackLatched;
+		return upsclEnabled && IsStartupGuardPassed() && settings.method != Method::Off && !runOutcome.nativeFallbackLatched;
 	}
 
-	void Upscaling::ConfigureTemporalState()
+	void Upscaling::RunOutcome::ConfigureTemporalState(Upscaling& a_owner)
 	{
 		auto* state = RE::BSGraphics::State::GetSingleton();
 		if (!state) {
 			return;
 		}
-		if (settings.method == Method::Off) {
+		if (a_owner.settings.method == Method::Off) {
 			return;
 		}
-		const bool enabled = upsclEnabled || nativeFallbackLatched;
+		const bool enabled = a_owner.upsclEnabled || nativeFallbackLatched;
 		state->SetTAAState(enabled ? RE::BSGraphics::TAA_STATE::Enabled : RE::BSGraphics::TAA_STATE::Disabled);
 	}
 
@@ -319,18 +324,17 @@ namespace F4R_Upscaling
 		auto& state = *RE::BSGraphics::State::GetSingleton();
 		ResetJitterOffsets(state);
 
-		samplerBiasActive = false;
-		samplerCacheValid = false;
+		sampler.Invalidate();
 
-		ReleaseHBAOCache();
+		HBAO.Release(*this);
 		ReleaseScaledTargets();
 		RestoreAASettings();
 
 		state.SetTAAState(RE::BSGraphics::TAA_STATE::Enabled);
-		providerOutputLatched = false;
+		runOutcome.providerOutputLatched = false;
 
 		currentScale = 1.0f;
 		wasUpsclEnabled = false;
-		resetHistory = true;
+		runOutcome.resetHistory = true;
 	}
 }

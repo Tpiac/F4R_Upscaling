@@ -15,17 +15,16 @@ namespace
 	{
 		auto& up = Upscaling::GetSingleton();
 
-		const bool entered = up.OpenExtentPhase(Upscaling::ExtentPhase::CompositePrimary,
-			Upscaling::kProxyCompositeCopyIn, false);
-		if (entered && up.WillDeferredScatterRun()) {
-			up.compositePassOpen = true;
+		const bool entered = up.BeginCompositePass(Upscaling::ExtentOverride::ExtentPhase::CompositePrimary);
+		if (entered && up.extent.WillDeferredScatterRun()) {
+			up.HoldCompositePass();
 			g_originalDeferredCompositeRenderPass(a_this, a_p2, a_p3);
 			return;
 		}
 
 		g_originalDeferredCompositeRenderPass(a_this, a_p2, a_p3);
 		if (entered) {
-			up.CloseExtentPhase(Upscaling::kProxyCompositeCopyOut);
+			up.EndCompositePass();
 		}
 	}
 
@@ -33,28 +32,25 @@ namespace
 	{
 		auto& up = Upscaling::GetSingleton();
 
-		if (up.compositePassOpen) {
-			up.ReassertFullExtentOverride();
+		if (up.IsCompositePassHeld()) {
+			up.ReassertCompositeOverride();
 			g_originalDeferredCompositeFogPass(a_this, a_p2, a_p3);
-			up.CloseExtentPhase(Upscaling::kProxyCompositeCopyOut);
-			up.compositePassOpen = false;
+			up.EndCompositePass();
 			return;
 		}
 
-		const bool entered = up.OpenExtentPhase(Upscaling::ExtentPhase::CompositeSecondary,
-			Upscaling::kProxyCompositeCopyIn, false);
+		const bool entered = up.BeginCompositePass(Upscaling::ExtentOverride::ExtentPhase::CompositeSecondary);
 		g_originalDeferredCompositeFogPass(a_this, a_p2, a_p3);
 		if (entered) {
-			up.CloseExtentPhase(Upscaling::kProxyCompositeCopyOut);
+			up.EndCompositePass();
 		}
 	}
 
 	void Hook_DeferredCompositeEnd(void* a_desc)
 	{
 		auto& up = Upscaling::GetSingleton();
-		if (up.compositePassOpen) {
-			up.CloseExtentPhase(Upscaling::kProxyCompositeCopyOut);
-			up.compositePassOpen = false;
+		if (up.IsCompositePassHeld()) {
+			up.EndCompositePass();
 		}
 		g_originalDeferredCompositeEnd(a_desc);
 	}

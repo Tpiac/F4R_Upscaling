@@ -1,5 +1,5 @@
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 #include "PCH.hpp"
 #if F4R_HAS_STREAMLINE
 #include "Providers/Streamline.hpp"
@@ -93,23 +93,18 @@ namespace F4R_Upscaling
 
 	Upscaling::~Upscaling()
 	{
-		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
-			SafeRelease(biasedSamplerStates[i]);
-			SafeRelease(originalSamplerStates[i]);
-		}
-		SafeRelease(MVFixShader);
-		SafeRelease(RCASShader);
-		SafeRelease(RCASCB);
+		sampler.Release();
+		SafeRelease(provider.MVFixShader);
+		SafeRelease(provider.RCASShader);
+		SafeRelease(provider.RCASCB);
 		ReleaseSeamResources();
-		SafeRelease(fullExtentDepthShader);
-		SafeRelease(linearDepthShader);
-		SafeRelease(linearDepthCB);
+		depthStaging.ReleaseShaders();
 		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
-			SafeRelease(savedPassRTVs[i]);
+			SafeRelease(extent.savedRTVs[i]);
 		}
-		SafeRelease(savedPassDSV);
-		SafeRelease(fullExtentDepthBackup);
-		ReleaseProxyTargets();
+		SafeRelease(extent.savedDSV);
+		SafeRelease(depthStaging.backupView);
+		extent.ReleaseProxyTargets();
 	}
 
 	void Upscaling::Init()
@@ -138,7 +133,7 @@ namespace F4R_Upscaling
 		auto method = settings.method;
 		upsclEnabled = false;
 		if (method == Method::Off) {
-			if (wasUpsclEnabled || FXAAStateSaved || samplerBiasActive) {
+			if (wasUpsclEnabled || FXAAStateSaved || sampler.IsActive()) {
 				ReturnToVanilla();
 			}
 			currentScale = 1.0f;
@@ -149,16 +144,16 @@ namespace F4R_Upscaling
 		if (method == Method::DLSS) {
 			auto& streamline = Streamline::GetSingleton();
 			if (streamline.initialized && !streamline.featureDLSS) {
-				if (!DLSSUnsupportedLogged) {
-					settings.method = lastWorkingMethod;
-					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
-					DLSSUnsupportedLogged = true;
+				if (!provider.DLSSUnsupportedLogged) {
+					settings.method = provider.lastWorkingMethod;
+					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(provider.lastWorkingMethod));
+					provider.DLSSUnsupportedLogged = true;
 					method = settings.method;
-					resetHistory = true;
+					runOutcome.resetHistory = true;
 				}
 			}
 			else {
-				DLSSUnsupportedLogged = false;
+				provider.DLSSUnsupportedLogged = false;
 			}
 			if (method == Method::DLSS) {
 				upsclEnabled = streamline.initialized && streamline.featureDLSS;
@@ -177,10 +172,10 @@ namespace F4R_Upscaling
 #endif
 
 		if (method != Method::Off && upsclEnabled) {
-			lastWorkingMethod = method;
+			provider.lastWorkingMethod = method;
 		}
 
-		if (nativeFallbackLatched) {
+		if (runOutcome.nativeFallbackLatched) {
 			upsclEnabled = false;
 		}
 
@@ -188,7 +183,7 @@ namespace F4R_Upscaling
 			upsclEnabled = false;
 		}
 		if (!prevEnabled && upsclEnabled) {
-			resetHistory = true;
+			runOutcome.resetHistory = true;
 		}
 		wasUpsclEnabled = upsclEnabled;
 
@@ -202,13 +197,12 @@ namespace F4R_Upscaling
 
 		auto& state = *RE::BSGraphics::State::GetSingleton();
 
-		if (state.screenWidth != lastScreenWidth || state.screenHeight != lastScreenHeight) {
-			if (nativeFallbackLatched && lastScreenWidth != 0 && lastScreenHeight != 0) {
-				nativeFallbackLatched = false;
-				resetHistory = true;
+		if (state.screenWidth != world.screenWidth || state.screenHeight != world.screenHeight) {
+			if (runOutcome.IsNativeFallbackLatched() && world.screenWidth != 0 && world.screenHeight != 0) {
+				runOutcome.InvalidateFrameHistory();
 			}
-			lastScreenWidth = state.screenWidth;
-			lastScreenHeight = state.screenHeight;
+			world.screenWidth = state.screenWidth;
+			world.screenHeight = state.screenHeight;
 		}
 
 		float desiredScale = 1.0f;
@@ -232,27 +226,16 @@ namespace F4R_Upscaling
 
 		CommitDynamicResolution();
 
-		{
-			const bool wantSamplerBias = upsclEnabled;
-			const bool scaled = IsScaledScale(desiredScale);
-			const float scaleCompensation = scaled ? std::log2(desiredScale) : 0.0f;
-			const float samplerBias = scaleCompensation + settings.anisotropicMipBias;
-			samplerBiasActive = wantSamplerBias && (samplerBias != 0.0f);
-
-			auto* samplerStates = samplerBiasActive ? GetGlobalSamplers() : nullptr;
-			if (samplerStates) {
-				RefreshSamplerCache(samplerStates, samplerBias);
-			}
-		}
+		sampler.Update(upsclEnabled, currentScale, settings.anisotropicMipBias);
 
 		if (prevScale != desiredScale) {
-			resetHistory = true;
+			runOutcome.resetHistory = true;
 			prevScale = desiredScale;
 		}
 
 		UpdateGameSettings();
-		EnsureUpscalerResources();
-		RefreshHBAOCache();
+		provider.Ensure(*this);
+		HBAO.Refresh(*this);
 	}
 
 	void Upscaling::CommitDynamicResolution()
@@ -270,7 +253,7 @@ namespace F4R_Upscaling
 #if F4R_HAS_FSR3
 				if (settings.method == Method::FSR3) {
 					std::int32_t phaseCount = ffxFsr3GetJitterPhaseCount(renderWidth, displayWidth);
-					ffxFsr3GetJitterOffset(&jitterX, &jitterY, state.frameCount, phaseCount);
+					ffxFsr3GetJitterOffset(&world.jitterX, &world.jitterY, state.frameCount, phaseCount);
 				}
 				else
 #endif
@@ -282,11 +265,11 @@ namespace F4R_Upscaling
 						}
 					}
 					std::int32_t phaseCount = GetJitterPhaseCount(renderWidth, displayWidth, basePhaseCount);
-					GetJitterOffset(&jitterX, &jitterY, state.frameCount, phaseCount);
+					GetJitterOffset(&world.jitterX, &world.jitterY, state.frameCount, phaseCount);
 				}
 
-				state.offsetX = (jitterX * -2.0f) / static_cast<float>(state.screenWidth);
-				state.offsetY = (jitterY * 2.0f) / static_cast<float>(state.screenHeight);
+				state.offsetX = (world.jitterX * -2.0f) / static_cast<float>(state.screenWidth);
+				state.offsetY = (world.jitterY * 2.0f) / static_cast<float>(state.screenHeight);
 			}
 		}
 
@@ -316,14 +299,130 @@ namespace F4R_Upscaling
 		}
 	}
 
-	void Upscaling::LatchWorldCamera()
+	void Upscaling::SamplerBiasCache::Update(bool a_enabled, float a_scale, float a_iniBias)
+	{
+		const float bias = IsScaledScale(a_scale) ? std::log2(a_scale) + a_iniBias : a_iniBias;
+		active = a_enabled && (bias != 0.0f);
+
+		auto* samplerStates = active ? GetGlobalSamplers() : nullptr;
+		if (samplerStates) {
+			Refresh(samplerStates, bias);
+		}
+	}
+
+	void Upscaling::SamplerBiasCache::Refresh(SamplerStates* a_states, float a_bias)
+	{
+		if (!a_states) {
+			return;
+		}
+
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
+			if (original[i] != a_states->a[i]) {
+				if (original[i]) {
+					original[i]->Release();
+				}
+				original[i] = a_states->a[i];
+				if (original[i]) {
+					original[i]->AddRef();
+				}
+				cacheValid = false;
+			}
+		}
+
+		if (!cacheValid || cachedBias != a_bias) {
+			Rebuild(a_bias);
+		}
+	}
+
+	void Upscaling::SamplerBiasCache::Rebuild(float a_bias)
+	{
+		auto* device = GetRenderer();
+
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
+			if (biased[i]) {
+				biased[i]->Release();
+				biased[i] = nullptr;
+			}
+
+			ID3D11SamplerState* src = original[i];
+			if (src && device) {
+				D3D11_SAMPLER_DESC desc;
+				src->GetDesc(&desc);
+				if (desc.Filter == D3D11_FILTER_ANISOTROPIC) {
+					desc.MipLODBias = a_bias;
+					HRESULT hr = device->CreateSamplerState(&desc, &biased[i]);
+					if (FAILED(hr)) {
+						biased[i] = nullptr;
+					}
+				}
+			}
+		}
+
+		cachedBias = a_bias;
+		cacheValid = true;
+	}
+
+	void Upscaling::SamplerBiasCache::Override(Upscaling& a_owner)
+	{
+		if (!a_owner.IsUpscalerEnabled() || !active) {
+			return;
+		}
+
+		auto* samplerStates = GetGlobalSamplers();
+		if (!samplerStates) {
+			return;
+		}
+
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
+			if (biased[i]) {
+				samplerStates->a[i] = biased[i];
+			}
+		}
+	}
+
+	void Upscaling::SamplerBiasCache::Reset(Upscaling& a_owner)
+	{
+		if (!a_owner.IsUpscalerEnabled() || !active) {
+			return;
+		}
+
+		auto* samplerStates = GetGlobalSamplers();
+		if (!samplerStates) {
+			return;
+		}
+
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
+			samplerStates->a[i] = original[i];
+		}
+	}
+
+	void Upscaling::SamplerBiasCache::Invalidate()
+	{
+		active = false;
+		cacheValid = false;
+	}
+
+	void Upscaling::SamplerBiasCache::InvalidateCache()
+	{
+		cacheValid = false;
+	}
+
+	void Upscaling::SamplerBiasCache::Release()
+	{
+		for (std::uint32_t i = 0; i < kSamplerCount; i++) {
+			SafeRelease(biased[i]);
+			SafeRelease(original[i]);
+		}
+	}
+
+	void Upscaling::WorldFrameLatch::LatchCamera(Upscaling& a_owner)
 	{
 		auto* state = RE::BSGraphics::State::GetSingleton();
 		if (!state) {
 			return;
 		}
-		const std::uint32_t frame = state->frameCount;
-		if (worldFrameValid && worldFrameCount == frame) {
+		const std::uint32_t frameCount = state->frameCount;
+		if (valid && count == frameCount) {
 			return;
 		}
 
@@ -337,15 +436,15 @@ namespace F4R_Upscaling
 			}
 		}
 
-		worldFrameCount = frame;
-		worldFrameValid = false;
+		count = frameCount;
+		valid = false;
 		if (!entry) {
 			return;
 		}
 		if (!AllFinite(entry->camViewData.viewProjUnjittered) || !AllFinite(entry->camViewData.projMat)) {
 			return;
 		}
-		worldFrameValid = true;
+		valid = true;
 
 		DirectX::XMFLOAT4X4 view{};
 		for (std::size_t row = 0; row < 4; ++row) {
@@ -357,43 +456,43 @@ namespace F4R_Upscaling
 
 		const DirectX::XMFLOAT3 origin = WorldOriginOf(inverseRows, entry->posAdjust);
 
-		if (previousWorldOriginValid && frame == previousWorldOriginFrame + 1) {
-			const float deltaX = origin.x - previousWorldOrigin[0];
-			const float deltaY = origin.y - previousWorldOrigin[1];
-			const float deltaZ = origin.z - previousWorldOrigin[2];
+		if (previousOriginValid && frameCount == previousOriginFrame + 1) {
+			const float deltaX = origin.x - previousOrigin[0];
+			const float deltaY = origin.y - previousOrigin[1];
+			const float deltaZ = origin.z - previousOrigin[2];
 			if (deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ > kCameraJumpDistance * kCameraJumpDistance) {
-				resetHistory = true;
+				a_owner.runOutcome.RequestResetHistory();
 			}
 		}
-		previousWorldOrigin = { origin.x, origin.y, origin.z };
-		previousWorldOriginFrame = frame;
-		previousWorldOriginValid = true;
+		previousOrigin = { origin.x, origin.y, origin.z };
+		previousOriginFrame = frameCount;
+		previousOriginValid = true;
 	}
 
-	bool Upscaling::OwnWorldFrame(std::uint32_t a_frame)
+	bool Upscaling::WorldFrameLatch::Own(std::uint32_t a_frame)
 	{
-		if (!worldFrameValid || worldFrameCount != a_frame || claimedWorldFrame == a_frame) {
+		if (!valid || count != a_frame || claimed == a_frame) {
 			return false;
 		}
-		claimedWorldFrame = a_frame;
+		claimed = a_frame;
 		return true;
 	}
 
-	void Upscaling::DiscardWorldFrame()
+	void Upscaling::WorldFrameLatch::Discard(Upscaling& a_owner)
 	{
-		resetHistory = true;
+		a_owner.runOutcome.RequestResetHistory();
 	}
 
-	void Upscaling::EnterUiScope()
+	void Upscaling::FrameScope::EnterUi(Upscaling& a_owner)
 	{
-		uiFullEffectsPath = RE::DrawWorld::GetEndOfFrameImagespaceEffectsEnabled();
-		seamRangeHookEntered = false;
+		fullEffectsPath = RE::DrawWorld::GetEndOfFrameImagespaceEffectsEnabled();
+		seamRangeEntered = false;
 		inImageSpaceScope = true;
-		runUpscalerThisFrame = false;
-		uiResolveExpected = OwnsFrameState();
+		runUpscaler = false;
+		resolveExpected = a_owner.OwnsFrameState();
 	}
 
-	void Upscaling::LeaveUiScope()
+	void Upscaling::FrameScope::LeaveUi(Upscaling& a_owner)
 	{
 		auto* state = RE::BSGraphics::State::GetSingleton();
 		if (!state) {
@@ -402,39 +501,44 @@ namespace F4R_Upscaling
 		}
 		auto* rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
 
-		const bool capturedNow = worldFrameValid && worldFrameCount == state->frameCount;
+		const bool capturedNow = a_owner.world.IsValid() && a_owner.world.FrameCount() == state->frameCount;
 		if (!capturedNow) {
-			DiscardWorldFrame();
+			a_owner.world.Discard(a_owner);
 		}
 
-		if (capturedNow && uiResolveExpected && uiFullEffectsPath && !seamRangeHookEntered) {
-			QueueNativeFallback();
+		if (capturedNow && resolveExpected && fullEffectsPath && !seamRangeEntered) {
+			a_owner.runOutcome.QueueNativeFallback();
 			F4R_Upscaling::g_logger->LogWarning(
 				"SeamEntryMissed frame={} scale={:.3f} ratio={:.3f}/{:.3f}: pre-UI resolve never ran",
-				state->frameCount, currentScale,
+				state->frameCount, a_owner.currentScale,
 				rtMgr ? GetDynamicWidthRatio(*rtMgr) : 1.0f,
 				rtMgr ? GetDynamicHeightRatio(*rtMgr) : 1.0f);
 		}
-		if (capturedNow && !uiFullEffectsPath && seamRangeHookEntered) {
+		if (capturedNow && !fullEffectsPath && seamRangeEntered) {
 			F4R_Upscaling::g_logger->LogWarning(
 				"SeamPathMismatch frame={} scale={:.3f}: resolve happened while imagespace effects are gamma-only",
-				state->frameCount, currentScale);
+				state->frameCount, a_owner.currentScale);
 		}
 
-		ReinstateVATSMask();
-		if (OwnsFrameState()) {
+		a_owner.VATS.Reinstate();
+		if (a_owner.OwnsFrameState()) {
 			state->SetTAAState(RE::BSGraphics::TAA_STATE::Disabled);
-			ReturnChainToFullExtent();
+			a_owner.triangle.ReturnChainToFullExtent();
 		}
 		inImageSpaceScope = false;
 	}
 
-	void Upscaling::QueueNativeFallback()
+	void Upscaling::FrameScope::MarkSeamRangeEntered()
+	{
+		seamRangeEntered = true;
+	}
+
+	void Upscaling::RunOutcome::QueueNativeFallback()
 	{
 		nativeFallbackPending = true;
 	}
 
-	void Upscaling::ReleaseFrameStateToNative()
+	void Upscaling::RunOutcome::ReleaseFrameStateToNative(Upscaling& a_owner)
 	{
 		auto* state = RE::BSGraphics::State::GetSingleton();
 		auto* rtMgr = RE::BSGraphics::RenderTargetManager::GetSingleton();
@@ -447,8 +551,76 @@ namespace F4R_Upscaling
 			rtMgr->SetDynamicResolutionState(1.0f, 1.0f, activated);
 			rtMgr->SetCurrentViewportForceToRenderTargetDimensions();
 		}
-		samplerBiasActive = false;
+		a_owner.sampler.Deactivate();
 		resetHistory = true;
+	}
+
+	bool Upscaling::IsProxyPassOpen() const
+	{
+		return extent.overridden || SSLR.passOpen || compositePassOpen;
+	}
+
+	bool Upscaling::StageDepthForFlare()
+	{
+		return upsclEnabled && IsScaledScale(currentScale) && !IsProxyPassOpen() && depthStaging.Stage(extent.widthRatio, extent.heightRatio);
+	}
+
+	void Upscaling::UnstageDepthForFlare()
+	{
+		depthStaging.Unstage();
+	}
+
+	void Upscaling::CancelProxyPasses()
+	{
+		if (extent.overridden) {
+			CancelExtentPhase();
+		}
+	}
+
+	void Upscaling::ExitHBAOIfActive()
+	{
+		if (HBAO.active) {
+			HBAO.Exit(*this);
+		}
+	}
+
+	void Upscaling::ConsumeNativeFallback()
+	{
+		if (runOutcome.nativeFallbackPending) {
+			runOutcome.nativeFallbackPending = false;
+			runOutcome.nativeFallbackLatched = true;
+			runOutcome.ReleaseFrameStateToNative(*this);
+		}
+	}
+
+	bool Upscaling::BeginCompositePass(ExtentOverride::ExtentPhase a_phase)
+	{
+		return extent.Open(*this, a_phase, ExtentOverride::kProxyCompositeCopyIn, false);
+	}
+
+	void Upscaling::HoldCompositePass()
+	{
+		compositePassOpen = true;
+	}
+
+	bool Upscaling::IsCompositePassHeld() const
+	{
+		return compositePassOpen;
+	}
+
+	void Upscaling::ReassertCompositeOverride()
+	{
+		if (compositePassOpen) {
+			extent.Reassert();
+		}
+	}
+
+	void Upscaling::EndCompositePass()
+	{
+		if (compositePassOpen || extent.overridden) {
+			extent.Close(*this, ExtentOverride::kProxyCompositeCopyOut);
+			compositePassOpen = false;
+		}
 	}
 
 }

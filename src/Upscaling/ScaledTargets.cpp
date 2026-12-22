@@ -1,54 +1,59 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 
 namespace F4R_Upscaling
 {
 	void Upscaling::ReleaseScaledTargets()
 	{
-		SSLRPassOpen = false;
+		SSLR.passOpen = false;
 		compositePassOpen = false;
-		UnstageExtentDepth();
-		PopUnitScreenTriangle();
-		ReleasePooledSSLRProxy();
-		ReleasePooledSSLRTexture();
-		if (scaledTargetsOverridden) {
-			CancelExtentPhase();
+		depthStaging.Unstage();
+		triangle.PopUnitScreenTriangle();
+		SSLR.Release();
+		SSLR.ReleaseTexture();
+		extent.Release(*this);
+		depthStaging.ReleaseTexture();
+	}
+
+	void Upscaling::ExtentOverride::Release(Upscaling& a_owner)
+	{
+		if (overridden) {
+			Close(a_owner, {});
 		}
 		bool hasSavedPassTargets = false;
 		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
-			if (savedPassRTVs[i]) {
+			if (savedRTVs[i]) {
 				hasSavedPassTargets = true;
 				break;
 			}
 		}
-		if (!hasSavedPassTargets && savedPassDSV) {
+		if (!hasSavedPassTargets && savedDSV) {
 			hasSavedPassTargets = true;
 		}
 		if (hasSavedPassTargets) {
 			if (auto* ctxRelease = GetImmediateContext()) {
-				ctxRelease->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, savedPassDSV);
+				ctxRelease->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedRTVs, savedDSV);
 			}
 		}
 		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
-			SafeRelease(savedPassRTVs[i]);
-			savedPassRTVs[i] = nullptr;
+			SafeRelease(savedRTVs[i]);
+			savedRTVs[i] = nullptr;
 		}
-		SafeRelease(savedPassDSV);
-		savedPassDSV = nullptr;
+		SafeRelease(savedDSV);
+		savedDSV = nullptr;
 		ReleaseProxyTargets();
-		scaledTargetsValid = false;
-		scaledTargetWidthRatio = 0.0f;
-		scaledTargetHeightRatio = 0.0f;
-		scaledTargetScreenWidth = 0;
-		scaledTargetScreenHeight = 0;
-		fullExtentDepthTexture.reset();
+		valid = false;
+		widthRatio = 0.0f;
+		heightRatio = 0.0f;
+		screenWidth = 0;
+		screenHeight = 0;
 	}
 
-	void Upscaling::ReleaseProxyTargets()
+	void Upscaling::ExtentOverride::ReleaseProxyTargets()
 	{
-		for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-			auto& proxy = scaledProxies[i];
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+			auto& proxy = proxies[i];
 			if (proxy.uaView) {
 				reinterpret_cast<ID3D11UnorderedAccessView*>(proxy.uaView)->Release();
 			}
@@ -62,24 +67,24 @@ namespace F4R_Upscaling
 				reinterpret_cast<ID3D11Texture2D*>(proxy.texture)->Release();
 			}
 			proxy = {};
-			fullScaledTargets[i] = {};
+			fullTargets[i] = {};
 		}
 	}
 
 	void Upscaling::RebuildScaledProxies(float a_widthRatio, float a_heightRatio)
 	{
 		auto& state = *RE::BSGraphics::State::GetSingleton();
-		if (scaledTargetsValid &&
-			a_widthRatio == scaledTargetWidthRatio && a_heightRatio == scaledTargetHeightRatio &&
-			state.screenWidth == scaledTargetScreenWidth && state.screenHeight == scaledTargetScreenHeight) {
+		if (extent.valid &&
+			a_widthRatio == extent.widthRatio && a_heightRatio == extent.heightRatio &&
+			state.screenWidth == extent.screenWidth && state.screenHeight == extent.screenHeight) {
 			return;
 		}
-		if (scaledTargetsOverridden) {
+		if (extent.overridden) {
 			CancelExtentPhase();
 		}
 
 		if (IsFullExtentScale(a_widthRatio) && IsFullExtentScale(a_heightRatio)) {
-			if (scaledTargetsValid) {
+			if (extent.valid) {
 				ReleaseScaledTargets();
 			}
 			return;
@@ -94,8 +99,8 @@ namespace F4R_Upscaling
 
 		ReleaseScaledTargets();
 
-		for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-			const std::uint32_t slot = ResolveRenderTargetID(kProxyTargets[i]);
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+			const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 			if (slot >= rendererData->renderTargets.size()) {
 				ReleaseScaledTargets();
 				return;
@@ -115,8 +120,8 @@ namespace F4R_Upscaling
 				return;
 			}
 
-			auto& proxy = scaledProxies[i];
-			auto& saved = fullScaledTargets[i];
+			auto& proxy = extent.proxies[i];
+			auto& saved = extent.fullTargets[i];
 			saved = original;
 			proxy = {};
 			proxy.copyTexture = original.copyTexture;
@@ -137,11 +142,11 @@ namespace F4R_Upscaling
 			}
 		}
 
-		scaledTargetWidthRatio = a_widthRatio;
-		scaledTargetHeightRatio = a_heightRatio;
-		scaledTargetScreenWidth = state.screenWidth;
-		scaledTargetScreenHeight = state.screenHeight;
-		scaledTargetsValid = true;
+		extent.widthRatio = a_widthRatio;
+		extent.heightRatio = a_heightRatio;
+		extent.screenWidth = state.screenWidth;
+		extent.screenHeight = state.screenHeight;
+		extent.valid = true;
 
 		if (ctx) {
 			const std::uint32_t slot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMain);

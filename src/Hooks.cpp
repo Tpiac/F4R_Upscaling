@@ -25,18 +25,17 @@ namespace
 	void Hook_LensFlare_Render(RE::NiCamera* a_camera)
 	{
 		auto& up = Upscaling::GetSingleton();
-		const bool proxyPassOpen = up.scaledTargetsOverridden || up.SSLRPassOpen || up.compositePassOpen;
-		const bool staged = up.upsclEnabled && IsScaledScale(up.currentScale) && !proxyPassOpen && up.StageExtentDepth();
+		const bool staged = up.StageDepthForFlare();
 		g_originalLensFlare_Render(a_camera);
 		if (staged) {
-			up.UnstageExtentDepth();
+			up.UnstageDepthForFlare();
 		}
 	}
 
 	bool Hook_TAA_OffWhileUpsc(ImageSpaceEffectTemporalAA* a_this)
 	{
 		auto& up = Upscaling::GetSingleton();
-		const bool suppress = up.OwnsFrameState() && up.providerOutputLatched;
+		const bool suppress = up.OwnsFrameState() && up.runOutcome.IsProviderOutputLatched();
 		if (suppress) {
 			return false;
 		}
@@ -56,13 +55,13 @@ namespace
 		auto& up = Upscaling::GetSingleton();
 
 		const bool fullRange = a_p2 == kEffectWorldCamera && a_p3 == kEffectFullScreenColor;
-		up.seamRangeHookEntered = true;
+		up.frame.MarkSeamRangeEntered();
 
 		if (fullRange) {
 			up.RunSeamForRange();
 		}
 		g_originalRenderEffectRange(a_this, a_p2, a_p3, a_p4, a_p5);
-		up.ReinstateVATSMask();
+		up.VATS.Reinstate();
 	}
 
 	using Loading_ResetDynamicResolutionFunc = void();
@@ -76,7 +75,7 @@ namespace
 		DropDynamicResolutionToFullExtent(rtMgr);
 		auto& up = Upscaling::GetSingleton();
 		up.RequestReset();
-		up.ReleaseHBAOCache();
+		up.HBAO.Release(up);
 		up.ReleaseScaledTargets();
 
 		PreviousWorldFix::RequestSceneSweep();
@@ -89,20 +88,16 @@ namespace
 	{
 		auto& up = Upscaling::GetSingleton();
 
-		up.ReinstateVATSMask();
+		up.VATS.Reinstate();
 
-		if (up.scaledTargetsOverridden) {
-			up.CancelExtentPhase();
-		}
-		if (up.HBAOActive) {
-			up.ExitHBAO();
-		}
+		up.CancelProxyPasses();
+		up.ExitHBAOIfActive();
 
-		up.EnterUiScope();
+		up.frame.EnterUi(up);
 
 		g_originalImageSpace_RestoreDynamicResolution(a_this);
 
-		up.LeaveUiScope();
+		up.frame.LeaveUi(up);
 	}
 
 	using PreRender_UpdateUpscStateFunc = void(RenderTargetManager*, void*, void*, void*, void*);
@@ -114,7 +109,7 @@ namespace
 
 		PreviousWorldFix::Update();
 
-		up.ReleaseHeldChainTriangle();
+		up.triangle.ReleaseHeldChainTriangle();
 
 		g_originalPreRender_UpdateUpscState(a_this, a_p2, a_p3, a_p4, a_p5);
 		up.Update();
@@ -127,7 +122,8 @@ namespace
 	{
 		g_originalPostRender_FinishSeamBeforeUI(a_this, a_p2);
 
-		Upscaling::GetSingleton().FinishSeamBeforeUI();
+		auto& up = Upscaling::GetSingleton();
+		up.runOutcome.FinishSeamBeforeUI(up);
 	}
 
 	using SamplerState_OverrideMipBiasFunc = void(void*);
@@ -136,10 +132,10 @@ namespace
 	void Hook_SamplerState_OverrideMipBias(void* a_this)
 	{
 		auto& up = Upscaling::GetSingleton();
-		up.LatchWorldCamera();
-		up.OverrideSamplerStates();
+		up.world.LatchCamera(up);
+		up.sampler.Override(up);
 		g_originalSamplerState_OverrideMipBias(a_this);
-		up.ResetSamplerStates();
+		up.sampler.Reset(up);
 	}
 
 	using SamplerState_RestoreMipBiasFunc = void(void*);
@@ -147,9 +143,10 @@ namespace
 
 	void Hook_SamplerState_RestoreMipBias(void* a_this)
 	{
-		Upscaling::GetSingleton().OverrideSamplerStates();
+		auto& up = Upscaling::GetSingleton();
+		up.sampler.Override(up);
 		g_originalSamplerState_RestoreMipBias(a_this);
-		Upscaling::GetSingleton().ResetSamplerStates();
+		up.sampler.Reset(up);
 	}
 
 	using PipboyMenu_RenderFunc = void(RE::Interface3D::Renderer*);
@@ -163,7 +160,7 @@ namespace
 			}
 			return;
 		}
-		FullResRenderScope scope{ Upscaling::GetSingleton().upsclEnabled && IsScaledScale(Upscaling::GetSingleton().currentScale) && IsPipboyRenderTarget(*a_this) };
+		FullResRenderScope scope{ Upscaling::GetSingleton().IsUpscalerEnabled() && IsScaledScale(Upscaling::GetSingleton().CurrentScale()) && IsPipboyRenderTarget(*a_this) };
 		if (g_originalPipboyMenu_Render) {
 			g_originalPipboyMenu_Render(a_this);
 		}
@@ -175,7 +172,7 @@ namespace
 	void Hook_DrawWorldBegin_ViewportDefault(RE::BSGraphics::RenderTargetManager* a_this, bool a_enabled)
 	{
 		auto& up = Upscaling::GetSingleton();
-		g_originalViewportDefault(a_this, up.upsclEnabled || a_enabled);
+		g_originalViewportDefault(a_this, up.IsUpscalerEnabled() || a_enabled);
 	}
 
 	using UpdateTemporalDataFunc = void(RE::BSGraphics::State*);
@@ -184,12 +181,8 @@ namespace
 	void Hook_UpdateTemporalData(RE::BSGraphics::State* a_state)
 	{
 		auto& up = Upscaling::GetSingleton();
-		if (up.nativeFallbackPending) {
-			up.nativeFallbackPending = false;
-			up.nativeFallbackLatched = true;
-			up.ReleaseFrameStateToNative();
-		}
-		up.ConfigureTemporalState();
+		up.ConsumeNativeFallback();
+		up.runOutcome.ConfigureTemporalState(up);
 		g_originalUpdateTemporalData(a_state);
 	}
 

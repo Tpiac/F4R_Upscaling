@@ -15,12 +15,334 @@ namespace F4R_Upscaling
 	class Upscaling
 	{
 	public:
-		enum class ExtentPhase : std::uint8_t
+		struct ExtentOverride
 		{
-			SSLR = 0,
-			CompositePrimary,
-			CompositeSecondary,
-			Count
+			enum class ExtentPhase : std::uint8_t
+			{
+				SSLR = 0,
+				CompositePrimary,
+				CompositeSecondary,
+				Count
+			};
+
+			bool Open(Upscaling& a_owner, ExtentPhase a_pass, std::span<const std::uint32_t> a_copyIn, bool a_clearProxies);
+			void Close(Upscaling& a_owner, std::span<const std::uint32_t> a_copyOut);
+			void Reassert();
+			[[nodiscard]] bool WillDeferredScatterRun() const;
+			void Release(Upscaling& a_owner);
+			void ReleaseProxyTargets();
+			void ApplyScaledTargetMetadata(const UnscaledPassState& a_snapshot, bool a_takeSnapshot);
+			void RestoreFullRenderTargetMetadata();
+			void SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve);
+			void ApplyExtentOverride(bool a_takeMetadataSnapshot);
+			[[nodiscard]] bool IsOverridden() const { return overridden; }
+			[[nodiscard]] float WidthRatio() const { return widthRatio; }
+			[[nodiscard]] float HeightRatio() const { return heightRatio; }
+
+			static constexpr std::uint32_t kProxyTargetCount = 20;
+			static constexpr std::uint32_t kProxySRVSlotCount = 16;
+			static constexpr std::uint32_t kProxyTargetMetaCount = static_cast<std::uint32_t>(RE::BSGraphics::RenderTargetID::kCount);
+			static_assert(kProxyTargetMetaCount == std::tuple_size_v<decltype(RE::BSGraphics::RenderTargetManager::renderTargetDataArray)>);
+			static constexpr std::array<std::uint32_t, kProxyTargetCount> kProxyTargets = {
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAmbient),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusion),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEmissive),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLight),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecular),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusionHalf),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRBlurred1),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLightTiled),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecularTiled),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMain),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kRefractionNormals),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAlbedoSpecular),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRPrepass),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRDepth),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSR),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMenuBackground),
+			};
+			static constexpr std::array<std::uint32_t, 2> kProxyCompositeCopyOut = {
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMain),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
+			};
+			static constexpr std::array<std::uint32_t, 12> kProxyCompositeCopyIn = {
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusion),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAmbient),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEmissive),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLight),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecular),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLightTiled),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecularTiled),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusionHalf),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAlbedoSpecular),
+			};
+			static constexpr std::array<std::uint32_t, 3> kProxySSLRCopyIn = {
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
+			};
+			static constexpr std::array<std::uint32_t, 2> kProxySSLRCopyOut = {
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSR),
+				ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRBlurred1),
+			};
+
+		private:
+			friend class Upscaling;
+
+			std::array<RE::BSGraphics::RenderTarget, kProxyTargetCount> fullTargets{};
+			std::array<RE::BSGraphics::RenderTarget, kProxyTargetCount> proxies{};
+			std::array<RE::BSGraphics::RenderTargetProperties, kProxyTargetMetaCount> fullMeta{};
+			ID3D11RenderTargetView* savedRTVs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+			ID3D11DepthStencilView* savedDSV = nullptr;
+			bool overridden = false;
+			bool valid = false;
+			float widthRatio = 0.0f;
+			float heightRatio = 0.0f;
+			std::uint32_t screenWidth = 0;
+			std::uint32_t screenHeight = 0;
+			UnscaledPassState savedResolution{};
+		};
+
+		struct DepthStaging
+		{
+			bool Stage(float a_widthRatio, float a_heightRatio);
+			void Unstage();
+			void ReleaseShaders();
+			void ReleaseTexture();
+
+		private:
+			friend class Upscaling;
+
+			std::unique_ptr<Texture2D> texture;
+			ID3D11ComputeShader* mirrorShader = nullptr;
+			ID3D11ShaderResourceView* backupView = nullptr;
+			ID3D11ComputeShader* linearizeShader = nullptr;
+			ID3D11Buffer* linearizeCB = nullptr;
+			std::uint32_t frameStamp = 0;
+		};
+
+		struct VATSLatch
+		{
+			void Override();
+			void Reinstate();
+			void Release();
+
+		private:
+			friend class Upscaling;
+
+			std::unique_ptr<Texture2D> maskTarget;
+			RE::BSGraphics::RenderTarget maskOriginal{};
+			bool overridden = false;
+			bool written = false;
+		};
+
+		struct ChainTriangleHold
+		{
+			void ReturnChainToFullExtent();
+			void ReleaseHeldChainTriangle();
+			void PushUnitScreenTriangle();
+			void PopUnitScreenTriangle();
+
+		private:
+			friend class Upscaling;
+
+			RE::NiPointer<RE::BSTriShape> chainOriginal;
+			bool chainAtUnit = false;
+			RE::NiPointer<RE::BSTriShape> unitOriginal;
+		};
+
+		struct HBAOScope
+		{
+			bool Enter(Upscaling& a_owner);
+			void Exit(Upscaling& a_owner);
+			void Refresh(Upscaling& a_owner);
+			void Release(Upscaling& a_owner);
+			void Restore(Upscaling& a_owner);
+			[[nodiscard]] bool IsActive() const { return active; }
+
+			struct HBAOSlot
+			{
+				ID3D11Texture2D* texture = nullptr;
+				ID3D11Texture2D* copyTexture = nullptr;
+				ID3D11RenderTargetView* rtView = nullptr;
+				ID3D11ShaderResourceView* srView = nullptr;
+				ID3D11ShaderResourceView* copySRView = nullptr;
+				ID3D11UnorderedAccessView* uaView = nullptr;
+			};
+
+			static constexpr std::uint32_t kHBAOProxyTargetCount = 2;
+			static constexpr std::array<std::uint32_t, kHBAOProxyTargetCount> kHBAOProxyTargets = { ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal), ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusion) };
+
+			struct HBAOProxySlots
+			{
+				std::uint32_t GBufferNormal = 0;
+				std::uint32_t SSAOFinal = 0;
+
+				[[nodiscard]] std::array<std::uint32_t, kHBAOProxyTargetCount> Targets() const noexcept { return { GBufferNormal, SSAOFinal }; }
+			};
+
+			static constexpr std::uint32_t kTargetSpan = static_cast<std::uint32_t>(std::tuple_size_v<decltype(RE::BSGraphics::RendererData::renderTargets)>);
+
+		private:
+			friend class Upscaling;
+
+			std::array<std::unique_ptr<Texture2D>, kTargetSpan> targets{};
+			std::array<HBAOSlot, kTargetSpan> backedUp{};
+			std::array<bool, kTargetSpan> mapped{};
+			std::array<D3D11_TEXTURE2D_DESC, kTargetSpan> fullDesc{};
+			bool active = false;
+			float cachedWidthRatio = 0.0f;
+			float cachedHeightRatio = 0.0f;
+			bool cacheValid = false;
+			UnscaledPassState savedResolution{};
+			HBAOProxySlots boundSlots{};
+			HBAOProxySlots cachedSlots{};
+		};
+
+		struct SSLRPool
+		{
+			void Acquire(Upscaling& a_owner);
+			void Release();
+			void ReleaseTexture();
+
+		private:
+			friend class Upscaling;
+
+			bool passOpen = false;
+			RE::BSGraphics::RenderTarget pooledSaved{};
+			std::unique_ptr<Texture2D> pooledTexture;
+			std::uint32_t pooledSlot = 0;
+			std::uint32_t pooledWidth = 0;
+			std::uint32_t pooledHeight = 0;
+			DXGI_FORMAT pooledFormat = DXGI_FORMAT_UNKNOWN;
+			bool pooledActive = false;
+		};
+
+		struct ProviderSession
+		{
+			void Ensure(Upscaling& a_owner);
+			void EnsureSharpen(
+				Upscaling& a_owner,
+				ID3D11Device* a_device,
+				std::uint32_t a_width,
+				std::uint32_t a_height,
+				DXGI_FORMAT a_textureFormat,
+				DXGI_FORMAT a_srvFormat);
+			void EnsureMotionVectorFix(ID3D11Device* a_device);
+
+		private:
+			friend class Upscaling;
+
+			std::unique_ptr<IUpscalingProvider> active;
+			bool resourcesCreated = false;
+			std::uint32_t cachedWidth = 0;
+			std::uint32_t cachedHeight = 0;
+			DXGI_FORMAT cachedFormat = DXGI_FORMAT_UNKNOWN;
+			std::optional<Method> cachedMethod;
+			Method lastWorkingMethod = kSoleBackend != Method::Off ? kSoleBackend : Method::FSR3;
+			bool DLSSUnsupportedLogged = false;
+			ID3D11ComputeShader* RCASShader = nullptr;
+			ID3D11Buffer* RCASCB = nullptr;
+			ID3D11ComputeShader* MVFixShader = nullptr;
+			std::unique_ptr<Texture2D> sharpenTexture;
+		};
+
+		struct FrameScope
+		{
+			void EnterUi(Upscaling& a_owner);
+			void LeaveUi(Upscaling& a_owner);
+			void MarkSeamRangeEntered();
+			[[nodiscard]] bool IsInImageSpaceScope() const { return inImageSpaceScope; }
+			[[nodiscard]] bool RunsUpscaler() const { return runUpscaler; }
+
+		private:
+			friend class Upscaling;
+
+			bool inImageSpaceScope = false;
+			bool fullEffectsPath = false;
+			bool resolveExpected = false;
+			bool seamRangeEntered = false;
+			bool runUpscaler = false;
+		};
+
+		struct WorldFrameLatch
+		{
+			void LatchCamera(Upscaling& a_owner);
+			bool Own(std::uint32_t a_frame);
+			void Discard(Upscaling& a_owner);
+			[[nodiscard]] bool IsValid() const { return valid; }
+			[[nodiscard]] std::uint32_t FrameCount() const { return count; }
+
+		private:
+			friend class Upscaling;
+
+			bool valid = false;
+			std::uint32_t count = UINT32_MAX;
+			std::uint32_t claimed = UINT32_MAX;
+			bool previousOriginValid = false;
+			std::uint32_t previousOriginFrame = UINT32_MAX;
+			std::array<float, 3> previousOrigin{};
+			std::uint32_t screenWidth = 0;
+			std::uint32_t screenHeight = 0;
+			float jitterX = 0.0f;
+			float jitterY = 0.0f;
+		};
+
+		struct RunOutcome
+		{
+			void QueueNativeFallback();
+			void ReleaseFrameStateToNative(Upscaling& a_owner);
+			void ConfigureTemporalState(Upscaling& a_owner);
+			void FinishSeamBeforeUI(Upscaling& a_owner);
+			[[nodiscard]] bool IsProviderOutputLatched() const { return providerOutputLatched; }
+			[[nodiscard]] bool IsNativeFallbackLatched() const { return nativeFallbackLatched; }
+			[[nodiscard]] bool IsResetHistoryRequested() const { return resetHistory; }
+			void RequestResetHistory() { resetHistory = true; }
+			void InvalidateFrameHistory()
+			{
+				nativeFallbackLatched = false;
+				resetHistory = true;
+			}
+
+		private:
+			friend class Upscaling;
+
+			bool providerOutputLatched = false;
+			std::uint32_t spatialRecoveryRun = 0;
+			bool nativeFallbackPending = false;
+			bool nativeFallbackLatched = false;
+			bool resetHistory = false;
+		};
+
+		struct SamplerBiasCache
+		{
+			void Update(bool a_enabled, float a_scale, float a_iniBias);
+			void Override(Upscaling& a_owner);
+			void Reset(Upscaling& a_owner);
+			void Invalidate();
+			void Deactivate() { active = false; }
+			void InvalidateCache();
+			void Release();
+			[[nodiscard]] bool IsActive() const { return active; }
+
+		private:
+			friend class Upscaling;
+
+			void Refresh(SamplerStates* a_states, float a_bias);
+			void Rebuild(float a_bias);
+
+			std::array<ID3D11SamplerState*, kSamplerCount> biased{};
+			std::array<ID3D11SamplerState*, kSamplerCount> original{};
+			float cachedBias = 0.0f;
+			bool cacheValid = false;
+			bool active = false;
 		};
 
 		[[nodiscard]] static Upscaling& GetSingleton();
@@ -39,30 +361,12 @@ namespace F4R_Upscaling
 		void Update();
 		void CommitDynamicResolution();
 
-		void OverrideSamplerStates();
-		void ResetSamplerStates();
-
-		void RefreshSamplerCache(SamplerStates* a_states, float a_bias);
-		void RebuildSamplerCache(float a_bias);
-
 		void UpdateGameSettings();
 		void RestoreAASettings();
 		void ReturnToVanilla();
-		void EnsureUpscalerResources();
 		void PollRuntimeSettings();
 		void RequestReset();
-		void QueueNativeFallback();
-		void ReleaseFrameStateToNative();
 
-		void RefreshHBAOCache();
-		void ReleaseHBAOCache();
-		void EnsureSharpenResources(
-			ID3D11Device* a_device,
-			std::uint32_t a_width,
-			std::uint32_t a_height,
-			DXGI_FORMAT a_textureFormat,
-			DXGI_FORMAT a_srvFormat);
-		void EnsureMotionVectorFixResources(ID3D11Device* a_device);
 		void EnsureSeamResources(
 			ID3D11Device* a_device,
 			std::uint32_t a_width,
@@ -76,57 +380,37 @@ namespace F4R_Upscaling
 		void RestoreChainBuffers(std::uint32_t a_width, std::uint32_t a_height);
 		bool RunSpatialRecovery(std::uint32_t a_renderWidth, std::uint32_t a_renderHeight);
 		bool RunSeamForRange();
-		void ConfigureTemporalState();
 		[[nodiscard]] bool IsStartupGuardPassed() const noexcept;
 		[[nodiscard]] bool OwnsFrameState() const noexcept;
-		void LatchWorldCamera();
-		bool OwnWorldFrame(std::uint32_t a_frame);
-		void DiscardWorldFrame();
-		void EnterUiScope();
-		void LeaveUiScope();
-		void ReturnChainToFullExtent();
-		void OverrideVATSMask();
-		void ReinstateVATSMask();
-		void FinishSeamBeforeUI();
-		void ReleaseHeldChainTriangle();
 		void ReleaseSeamResources();
-		bool EnterHBAO();
-		void ExitHBAO();
 
 		void RebuildScaledProxies(float a_widthRatio, float a_heightRatio);
-		bool OpenExtentPhase(ExtentPhase a_pass, std::span<const std::uint32_t> a_copyIn,
-			bool a_clearProxies);
-		void CloseExtentPhase(std::span<const std::uint32_t> a_copyOut);
 		void CancelExtentPhase();
-		bool StageExtentDepth();
-		void UnstageExtentDepth();
-		void ReassertFullExtentOverride();
-		[[nodiscard]] bool WillDeferredScatterRun() const;
-		void AcquirePooledSSLRProxy();
-		void ReleasePooledSSLRProxy();
 		void BeginSSLRPass();
 		void EndSSLRPass();
-		void PushUnitScreenTriangle();
-		void PopUnitScreenTriangle();
 		void ReleaseScaledTargets();
 
+		[[nodiscard]] bool IsProxyPassOpen() const;
+		[[nodiscard]] bool IsUpscalerEnabled() const { return upsclEnabled; }
+		[[nodiscard]] float CurrentScale() const { return currentScale; }
+		[[nodiscard]] bool StageDepthForFlare();
+		void UnstageDepthForFlare();
+		void CancelProxyPasses();
+		void ExitHBAOIfActive();
+		void ConsumeNativeFallback();
+		bool BeginCompositePass(ExtentOverride::ExtentPhase a_phase);
+		void HoldCompositePass();
+		[[nodiscard]] bool IsCompositePassHeld() const;
+		void ReassertCompositeOverride();
+		void EndCompositePass();
+
 		Settings settings;
-
-		bool upsclEnabled = false;
-		bool wasUpsclEnabled = false;
-		bool resetHistory = false;
-		bool samplerBiasActive = false;
-
-		ID3D11ComputeShader* MVFixShader = nullptr;
-		ID3D11ComputeShader* RCASShader = nullptr;
-		ID3D11Buffer* RCASCB = nullptr;
 
 		std::unique_ptr<Texture2D> seamColor;
 		std::unique_ptr<Texture2D> seamDepth;
 		std::unique_ptr<Texture2D> seamMotion;
 		std::unique_ptr<Texture2D> seamTransparency;
 		std::unique_ptr<Texture2D> reactiveMaskHint;
-		std::unique_ptr<Texture2D> seamSharpenTexture;
 		std::unique_ptr<Texture2D> edgeClampTexture;
 		ID3D11ComputeShader* seamPrepareShader = nullptr;
 		ID3D11Buffer* seamPrepareCB = nullptr;
@@ -150,168 +434,27 @@ namespace F4R_Upscaling
 		std::unique_ptr<Texture2D> chainMotionCopy;
 		std::unique_ptr<Texture2D> chainMaterialCopy;
 		ID3D11ShaderResourceView* chainStencilSRV = nullptr;
-		std::unique_ptr<Texture2D> VATSMaskTarget;
-		RE::BSGraphics::RenderTarget VATSMaskOriginal{};
-		bool VATSMaskOverridden = false;
-		bool VATSMaskWritten = false;
-		RE::NiPointer<RE::BSTriShape> chainTriangleOriginal;
-		bool chainTriangleAtUnit = false;
-		bool providerOutputLatched = false;
-		std::uint32_t spatialRecoveryRun = 0;
+		VATSLatch VATS;
+		ChainTriangleHold triangle;
 
-		bool inImageSpaceScope = false;
-		bool uiFullEffectsPath = false;
-		bool uiResolveExpected = false;
-		bool seamRangeHookEntered = false;
-		bool runUpscalerThisFrame = false;
-		bool nativeFallbackPending = false;
-		bool nativeFallbackLatched = false;
-		bool worldFrameValid = false;
-		std::uint32_t worldFrameCount = UINT32_MAX;
-		std::uint32_t claimedWorldFrame = UINT32_MAX;
-		bool previousWorldOriginValid = false;
-		std::uint32_t previousWorldOriginFrame = UINT32_MAX;
-		std::array<float, 3> previousWorldOrigin{};
-		std::uint32_t lastScreenWidth = 0;
-		std::uint32_t lastScreenHeight = 0;
+		FrameScope frame;
+		WorldFrameLatch world;
+		RunOutcome runOutcome;
 
-		static constexpr std::uint32_t kScaledTargetSpan = static_cast<std::uint32_t>(std::tuple_size_v<decltype(RE::BSGraphics::RendererData::renderTargets)>);
+		HBAOScope HBAO;
 
-		struct HBAOSlot
-		{
-			ID3D11Texture2D* texture = nullptr;
-			ID3D11Texture2D* copyTexture = nullptr;
-			ID3D11RenderTargetView* rtView = nullptr;
-			ID3D11ShaderResourceView* srView = nullptr;
-			ID3D11ShaderResourceView* copySRView = nullptr;
-			ID3D11UnorderedAccessView* uaView = nullptr;
-		};
+		SamplerBiasCache sampler;
 
-		static constexpr std::uint32_t kHBAOProxyTargetCount = 2;
-		static constexpr std::array<std::uint32_t, kHBAOProxyTargetCount> kHBAOProxyTargets = { ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal), ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusion) };
+		ExtentOverride extent;
 
-		struct HBAOProxySlots
-		{
-			std::uint32_t GBufferNormal = 0;
-			std::uint32_t SSAOFinal = 0;
+		DepthStaging depthStaging;
 
-			[[nodiscard]] std::array<std::uint32_t, kHBAOProxyTargetCount> Targets() const noexcept { return { GBufferNormal, SSAOFinal }; }
-		};
+		SSLRPool SSLR;
 
-		std::array<std::unique_ptr<Texture2D>, kScaledTargetSpan> HBAOTargets{};
-		std::array<HBAOSlot, kScaledTargetSpan> HBAOBackedUp{};
-		std::array<bool, kScaledTargetSpan> HBAOMapped{};
-		std::array<D3D11_TEXTURE2D_DESC, kScaledTargetSpan> HBAOFullDesc{};
-		bool HBAOActive = false;
-		float HBAOCachedWidthRatio = 0.0f;
-		float HBAOCachedHeightRatio = 0.0f;
-		bool HBAOCacheValid = false;
-		UnscaledPassState HBAOSavedResolution{};
-		HBAOProxySlots HBAOBoundSlots{};
-		HBAOProxySlots HBAOCachedSlots{};
-
-		std::array<ID3D11SamplerState*, kSamplerCount> biasedSamplerStates{};
-		std::array<ID3D11SamplerState*, kSamplerCount> originalSamplerStates{};
-		float cachedSamplerBias = 0.0f;
-		bool samplerCacheValid = false;
-
-		static constexpr std::uint32_t kProxyTargetCount = 20;
-		static constexpr std::uint32_t kProxySRVSlotCount = 16;
-		static constexpr std::uint32_t kProxyTargetMetaCount = static_cast<std::uint32_t>(RE::BSGraphics::RenderTargetID::kCount);
-		static_assert(kProxyTargetMetaCount == std::tuple_size_v<decltype(RE::BSGraphics::RenderTargetManager::renderTargetDataArray)>);
-		static constexpr std::array<std::uint32_t, kProxyTargetCount> kProxyTargets = {
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAmbient),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusion),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEmissive),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLight),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecular),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusionHalf),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRBlurred1),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLightTiled),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecularTiled),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMain),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kRefractionNormals),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAlbedoSpecular),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRPrepass),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRDepth),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSR),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMenuBackground),
-		};
-		static constexpr std::array<std::uint32_t, 2> kProxyCompositeCopyOut = {
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMain),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
-		};
-		static constexpr std::array<std::uint32_t, 12> kProxyCompositeCopyIn = {
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusion),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAmbient),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEmissive),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLight),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecular),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseLightTiled),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kDiffuseSpecularTiled),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kAmbientOcclusionHalf),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferAlbedoSpecular),
-		};
-		static constexpr std::array<std::uint32_t, 3> kProxySSLRCopyIn = {
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferNormal),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kGBufferEnvironment),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kMainCopy),
-		};
-		static constexpr std::array<std::uint32_t, 2> kProxySSLRCopyOut = {
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSR),
-			ToRenderTargetIndex(RE::BSGraphics::RenderTargetID::kSSRBlurred1),
-		};
-
-		std::array<RE::BSGraphics::RenderTarget, kProxyTargetCount> fullScaledTargets{};
-		std::array<RE::BSGraphics::RenderTarget, kProxyTargetCount> scaledProxies{};
-		std::array<RE::BSGraphics::RenderTargetProperties, kProxyTargetMetaCount> fullRenderTargetMeta{};
-		ID3D11RenderTargetView* savedPassRTVs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
-		ID3D11DepthStencilView* savedPassDSV = nullptr;
-		bool scaledTargetsOverridden = false;
-		bool scaledTargetsValid = false;
-		float scaledTargetWidthRatio = 0.0f;
-		float scaledTargetHeightRatio = 0.0f;
-		std::uint32_t scaledTargetScreenWidth = 0;
-		std::uint32_t scaledTargetScreenHeight = 0;
-		UnscaledPassState extentSavedResolution{};
-
-		std::unique_ptr<Texture2D> fullExtentDepthTexture;
-		ID3D11ComputeShader* fullExtentDepthShader = nullptr;
-		ID3D11ShaderResourceView* fullExtentDepthBackup = nullptr;
-		ID3D11ComputeShader* linearDepthShader = nullptr;
-		ID3D11Buffer* linearDepthCB = nullptr;
-
-		RE::NiPointer<RE::BSTriShape> unitScreenTriangle;
-		bool SSLRPassOpen = false;
-
-		RE::BSGraphics::RenderTarget pooledProxySaved{};
-		std::unique_ptr<Texture2D> pooledProxyTexture;
-		std::uint32_t pooledProxySlot = 0;
-		std::uint32_t pooledProxyWidth = 0;
-		std::uint32_t pooledProxyHeight = 0;
-		DXGI_FORMAT pooledProxyFormat = DXGI_FORMAT_UNKNOWN;
-		bool pooledProxyActive = false;
-
-		float jitterX = 0.0f;
-		float jitterY = 0.0f;
-
-		float currentScale = 1.0f;
-
-		std::uint32_t fullExtentDepthFrame = 0;
-
-		bool compositePassOpen = false;
-		std::unique_ptr<IUpscalingProvider> activeProvider;
+		ProviderSession provider;
 
 	private:
 		bool CopyToMainRenderTarget(ID3D11Resource* a_source);
-		void RestoreHBAOState();
 		void ResolveDepthRefraction(std::uint32_t a_width, std::uint32_t a_height,
 			RE::BSGraphics::DepthStencilTarget& a_depthTarget,
 			RE::BSGraphics::RenderTarget& a_refractionTarget);
@@ -320,12 +463,6 @@ namespace F4R_Upscaling
 			RE::BSGraphics::RenderTarget& a_motionTarget,
 			RE::BSGraphics::RenderTarget& a_materialTarget,
 			std::uint32_t a_VATSSlot);
-		void ApplyScaledTargetMetadata(const UnscaledPassState& a_snapshot, bool a_takeSnapshot);
-		void ApplyExtentOverride(bool a_takeMetadataSnapshot);
-		void SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve);
-		void ReleaseProxyTargets();
-		void ReleasePooledSSLRTexture();
-		void RestoreFullRenderTargetMetadata();
 
 		Upscaling() = default;
 
@@ -333,16 +470,13 @@ namespace F4R_Upscaling
 		bool settingsIniHasTime = false;
 		bool FXAAStateSaved = false;
 		bool FXAAOriginalActive = false;
-		bool resourcesCreated = false;
-		std::uint32_t cachedWidth = 0;
-		std::uint32_t cachedHeight = 0;
-		DXGI_FORMAT cachedFormat = DXGI_FORMAT_UNKNOWN;
-		std::optional<Method> cachedMethod;
 
 		std::uint32_t startupFrameGuard = 0;
 		bool initialized = false;
 		float prevScale = 1.0f;
-		Method lastWorkingMethod = kSoleBackend != Method::Off ? kSoleBackend : Method::FSR3;
-		bool DLSSUnsupportedLogged = false;
+		bool upsclEnabled = false;
+		bool wasUpsclEnabled = false;
+		float currentScale = 1.0f;
+		bool compositePassOpen = false;
 	};
 }

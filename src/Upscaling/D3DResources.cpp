@@ -1,6 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 
 #include <cstring>
 
@@ -329,71 +329,6 @@ namespace F4R_Upscaling
 				return nullptr;
 			}
 			return buffer;
-		}
-	}
-
-	void Upscaling::PushUnitScreenTriangle()
-	{
-		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		if (!imageSpaceManager || unitScreenTriangle) {
-			return;
-		}
-		if (!imageSpaceManager->dynamicScreenTriShape || !imageSpaceManager->screenTriShape) {
-			return;
-		}
-		unitScreenTriangle = imageSpaceManager->dynamicScreenTriShape;
-		imageSpaceManager->dynamicScreenTriShape = imageSpaceManager->screenTriShape;
-	}
-
-	void Upscaling::PopUnitScreenTriangle()
-	{
-		if (!unitScreenTriangle) {
-			return;
-		}
-		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		if (!imageSpaceManager) {
-			if (ShouldLogOnce("unit-screen-triangle-lost-manager")) {
-				F4R_Upscaling::g_logger->LogWarning("Unit screen triangle kept because the image space manager is unavailable");
-			}
-			return;
-		}
-		imageSpaceManager->dynamicScreenTriShape = unitScreenTriangle;
-		unitScreenTriangle = nullptr;
-	}
-
-}
-namespace F4R_Upscaling
-{
-	namespace detail
-	{
-		std::string_view MethodName(Method a_method)
-		{
-			switch (a_method) {
-				case Method::FSR3:
-					return "FSR3";
-				case Method::DLSS:
-					return "DLSS";
-				case Method::XeSS:
-					return "XeSS";
-				case Method::Off:
-					return "Off";
-			}
-			return "Off";
-		}
-
-		std::string_view QualityName(QualityMode a_qualityMode)
-		{
-			switch (a_qualityMode) {
-				case QualityMode::Quality:
-					return "Quality";
-				case QualityMode::Balanced:
-					return "Balanced";
-				case QualityMode::Performance:
-					return "Performance";
-				case QualityMode::Native:
-				default:
-					return "Native";
-			}
 		}
 	}
 }

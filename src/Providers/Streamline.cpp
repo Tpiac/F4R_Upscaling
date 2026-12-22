@@ -238,7 +238,7 @@ namespace F4R_Upscaling
 		constants.cameraPinholeOffset = { 0.0f, 0.0f };
 		constants.depthInverted = sl::Boolean::eFalse;
 		constants.motionVectors3D = sl::Boolean::eFalse;
-		constants.reset = Upscaling::GetSingleton().resetHistory ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+		constants.reset = Upscaling::GetSingleton().runOutcome.IsResetHistoryRequested() ? sl::Boolean::eTrue : sl::Boolean::eFalse;
 		constants.jitterOffset = { -a_jitterX, -a_jitterY };
 		constants.mvecScale = { 1.0f, 1.0f };
 		constants.motionVectorsJittered = sl::Boolean::eFalse;
@@ -291,7 +291,7 @@ namespace F4R_Upscaling
 		sl::ReflexMode mode = sl::ReflexMode::eOff;
 		std::uint32_t frameLimitUs = 0;
 
-		if (aa.settings.enableReflex && aa.upsclEnabled) {
+		if (aa.settings.enableReflex && aa.IsUpscalerEnabled()) {
 			mode = aa.settings.reflexBoost ? sl::ReflexMode::eLowLatencyWithBoost : sl::ReflexMode::eLowLatency;
 			if (aa.settings.reflexUseFPSLimit) {
 				frameLimitUs = static_cast<std::uint32_t>(1000000.0f / aa.settings.reflexFPSLimit + 0.5f);

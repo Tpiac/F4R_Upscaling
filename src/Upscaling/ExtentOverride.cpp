@@ -1,6 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 
 #include "Shaders/DepthMirrorCS.hpp"
 #include "Shaders/ViewDepthLinearizeCS.hpp"
@@ -9,10 +9,10 @@ namespace
 {
 	ID3D11ShaderResourceView* ResolveSwappedSRV(
 		ID3D11ShaderResourceView* a_bound,
-		const std::array<RE::BSGraphics::RenderTarget, F4R_Upscaling::Upscaling::kProxyTargetCount>& a_from,
-		const std::array<RE::BSGraphics::RenderTarget, F4R_Upscaling::Upscaling::kProxyTargetCount>& a_to)
+		const std::array<RE::BSGraphics::RenderTarget, F4R_Upscaling::Upscaling::ExtentOverride::kProxyTargetCount>& a_from,
+		const std::array<RE::BSGraphics::RenderTarget, F4R_Upscaling::Upscaling::ExtentOverride::kProxyTargetCount>& a_to)
 	{
-		for (std::uint32_t i = 0; i < F4R_Upscaling::Upscaling::kProxyTargetCount; ++i) {
+		for (std::uint32_t i = 0; i < F4R_Upscaling::Upscaling::ExtentOverride::kProxyTargetCount; ++i) {
 			auto* fromSRV = reinterpret_cast<ID3D11ShaderResourceView*>(a_from[i].srView);
 			auto* toSRV = reinterpret_cast<ID3D11ShaderResourceView*>(a_to[i].srView);
 			if (fromSRV && toSRV && a_bound == fromSRV) {
@@ -25,7 +25,7 @@ namespace
 
 namespace F4R_Upscaling
 {
-	bool Upscaling::StageExtentDepth()
+	bool Upscaling::DepthStaging::Stage(float a_widthRatio, float a_heightRatio)
 	{
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
@@ -41,31 +41,31 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		const std::uint32_t renderW = ScaledExtent(screenW, scaledTargetWidthRatio);
-		const std::uint32_t renderH = ScaledExtent(screenH, scaledTargetHeightRatio);
+		const std::uint32_t renderW = ScaledExtent(screenW, a_widthRatio);
+		const std::uint32_t renderH = ScaledExtent(screenH, a_heightRatio);
 		if (renderW < 1 || renderH < 1) {
 			return false;
 		}
 
-		bool recreateDepth = !fullExtentDepthTexture || !fullExtentDepthTexture->resource;
+		bool recreateDepth = !texture || !texture->resource;
 		if (!recreateDepth) {
 			D3D11_TEXTURE2D_DESC liveDesc{};
-			fullExtentDepthTexture->resource->GetDesc(&liveDesc);
+			texture->resource->GetDesc(&liveDesc);
 			recreateDepth = (liveDesc.Width != renderW || liveDesc.Height != renderH);
 		}
 		if (recreateDepth) {
-			auto texture = detail::CreateR32Texture(device, renderW, renderH, "StageExtentDepth");
-			if (!texture) {
+			auto createdTexture = detail::CreateR32Texture(device, renderW, renderH, "StageExtentDepth");
+			if (!createdTexture) {
 				return false;
 			}
-			fullExtentDepthTexture = std::move(texture);
-			fullExtentDepthFrame = 0;
+			texture = std::move(createdTexture);
+			frameStamp = 0;
 		}
 
-		if (!fullExtentDepthShader) {
-			fullExtentDepthShader = detail::CreateComputeShaderFromBytecode(kDepthMirror, kDepthMirrorSize, device);
+		if (!mirrorShader) {
+			mirrorShader = detail::CreateComputeShaderFromBytecode(kDepthMirror, kDepthMirrorSize, device);
 		}
-		if (!fullExtentDepthShader) {
+		if (!mirrorShader) {
 			return false;
 		}
 
@@ -98,23 +98,23 @@ namespace F4R_Upscaling
 			}
 		}
 
-		if (linearDepthUAV && !linearDepthShader) {
-			linearDepthShader = detail::CreateComputeShaderFromBytecode(kViewDepthLinearize, kViewDepthLinearizeSize, device);
+		if (linearDepthUAV && !linearizeShader) {
+			linearizeShader = detail::CreateComputeShaderFromBytecode(kViewDepthLinearize, kViewDepthLinearizeSize, device);
 		}
-		if (linearDepthUAV && !linearDepthCB) {
-			linearDepthCB = detail::CreateConstantBuffer(device, "linearDepthCB", sizeof(detail::DepthLinearizeConstants));
+		if (linearDepthUAV && !linearizeCB) {
+			linearizeCB = detail::CreateConstantBuffer(device, "linearDepthCB", sizeof(detail::DepthLinearizeConstants));
 		}
-		const bool canLinearize = linearDepthUAV && linearDepthShader && linearDepthCB;
+		const bool canLinearize = linearDepthUAV && linearizeShader && linearizeCB;
 
-		const bool needCopy = fullExtentDepthFrame != state.frameCount || fullExtentDepthFrame == 0;
+		const bool needCopy = frameStamp != state.frameCount || frameStamp == 0;
 		if (needCopy) {
 			ID3D11RenderTargetView* prevRTV = nullptr;
 			ID3D11DepthStencilView* prevDSV = nullptr;
 			ctx->OMGetRenderTargets(1, &prevRTV, &prevDSV);
 			ctx->OMSetRenderTargets(0, nullptr, nullptr);
 
-			ID3D11ShaderResourceView* nullSRVs[kProxySRVSlotCount] = {};
-			ctx->CSSetShaderResources(0, kProxySRVSlotCount, nullSRVs);
+			ID3D11ShaderResourceView* nullSRVs[Upscaling::ExtentOverride::kProxySRVSlotCount] = {};
+			ctx->CSSetShaderResources(0, Upscaling::ExtentOverride::kProxySRVSlotCount, nullSRVs);
 			ID3D11UnorderedAccessView* nullUAVs[8] = {};
 			ctx->CSSetUnorderedAccessViews(0, 8, nullUAVs, nullptr);
 
@@ -130,12 +130,12 @@ namespace F4R_Upscaling
 				constants.depthPlanesY = cameraNear;
 				constants.depthPlanesZ = cameraFar - cameraNear;
 				constants.depthPlanesW = cameraFar * cameraNear;
-				ctx->UpdateSubresource(linearDepthCB, 0, nullptr, &constants, 0, 0);
-				detail::RunComputePass(ctx, linearDepthShader, linearDepthCB, srvs, 1, linearDepthUAV,
+				ctx->UpdateSubresource(linearizeCB, 0, nullptr, &constants, 0, 0);
+				detail::RunComputePass(ctx, linearizeShader, linearizeCB, srvs, 1, linearDepthUAV,
 					(linearScreenW + kDispatchGroupSize - 1) / kDispatchGroupSize, (linearScreenH + kDispatchGroupSize - 1) / kDispatchGroupSize);
 			}
 
-			detail::RunComputePass(ctx, fullExtentDepthShader, nullptr, srvs, 1, fullExtentDepthTexture->uav,
+			detail::RunComputePass(ctx, mirrorShader, nullptr, srvs, 1, texture->uav,
 				(renderW + kDispatchGroupSize - 1) / kDispatchGroupSize, (renderH + kDispatchGroupSize - 1) / kDispatchGroupSize);
 
 			ID3D11RenderTargetView* prevTargets[1] = { prevRTV };
@@ -146,43 +146,55 @@ namespace F4R_Upscaling
 			if (prevDSV) {
 				prevDSV->Release();
 			}
-			fullExtentDepthFrame = state.frameCount;
+			frameStamp = state.frameCount;
 		}
 
-		if (fullExtentDepthBackup) {
-			UnstageExtentDepth();
+		if (backupView) {
+			Unstage();
 		}
-		fullExtentDepthBackup = depthSRV;
-		fullExtentDepthBackup->AddRef();
+		backupView = depthSRV;
+		backupView->AddRef();
 		rendererData->depthStencilTargets[ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain)].srViewDepth =
-			reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(fullExtentDepthTexture->srv);
+			reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(texture->srv);
 		return true;
 	}
 
-	void Upscaling::UnstageExtentDepth()
+	void Upscaling::DepthStaging::Unstage()
 	{
-		if (!fullExtentDepthBackup) {
+		if (!backupView) {
 			return;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		if (rendererData) {
 			rendererData->depthStencilTargets[ResolveDepthStencilID(RE::BSGraphics::DepthStencilTargetID::kMain)].srViewDepth =
-				reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(fullExtentDepthBackup);
+				reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(backupView);
 		}
-		fullExtentDepthBackup->Release();
-		fullExtentDepthBackup = nullptr;
+		backupView->Release();
+		backupView = nullptr;
 	}
 
-	bool Upscaling::OpenExtentPhase(ExtentPhase a_pass, std::span<const std::uint32_t> a_copyIn,
+	void Upscaling::DepthStaging::ReleaseShaders()
+	{
+		SafeRelease(mirrorShader);
+		SafeRelease(linearizeShader);
+		SafeRelease(linearizeCB);
+	}
+
+	void Upscaling::DepthStaging::ReleaseTexture()
+	{
+		texture.reset();
+	}
+
+	bool Upscaling::ExtentOverride::Open(Upscaling& a_owner, ExtentPhase a_pass, std::span<const std::uint32_t> a_copyIn,
 		bool a_clearProxies)
 	{
-		if (a_pass >= ExtentPhase::Count) {
+		if (a_pass >= ExtentOverride::ExtentPhase::Count) {
 			return false;
 		}
-		if (!scaledTargetsValid || scaledTargetsOverridden) {
+		if (!valid || overridden) {
 			return false;
 		}
-		if (HBAOActive) {
+		if (a_owner.HBAO.IsActive()) {
 			return false;
 		}
 
@@ -196,25 +208,25 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-			const std::uint32_t slot = ResolveRenderTargetID(kProxyTargets[i]);
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+			const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 			if (slot >= rendererData->renderTargets.size()) {
 				return false;
 			}
-			if (!fullScaledTargets[i].texture || !scaledProxies[i].texture) {
+			if (!fullTargets[i].texture || !proxies[i].texture) {
 				return false;
 			}
 			if (rendererData->renderTargets[slot].texture !=
-				reinterpret_cast<REX::W32::ID3D11Texture2D*>(fullScaledTargets[i].texture)) {
-				ReleaseScaledTargets();
+				reinterpret_cast<REX::W32::ID3D11Texture2D*>(fullTargets[i].texture)) {
+				a_owner.ReleaseScaledTargets();
 				return false;
 			}
 		}
 
 		std::uint32_t copyMask = 0;
 		for (const auto target : a_copyIn) {
-			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-				if (kProxyTargets[i] == target) {
+			for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+				if (ExtentOverride::kProxyTargets[i] == target) {
 					copyMask |= (1u << i);
 					break;
 				}
@@ -222,65 +234,65 @@ namespace F4R_Upscaling
 		}
 
 		if (a_clearProxies) {
-			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-				auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(scaledProxies[i].rtView);
+			for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+				auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(proxies[i].rtView);
 				if (rtv) {
 					ctx->ClearRenderTargetView(rtv, kClearZero.data());
 				}
 			}
 		}
 
-		for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
 			if ((copyMask & (1u << i)) == 0) {
 				continue;
 			}
-			auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(scaledProxies[i].texture);
+			auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(proxies[i].texture);
 			D3D11_TEXTURE2D_DESC proxyDesc{};
 			proxyTexture->GetDesc(&proxyDesc);
 			detail::CopyExtentRegion(ctx, proxyTexture,
-				reinterpret_cast<ID3D11Texture2D*>(fullScaledTargets[i].texture), proxyDesc.Width, proxyDesc.Height);
+				reinterpret_cast<ID3D11Texture2D*>(fullTargets[i].texture), proxyDesc.Width, proxyDesc.Height);
 		}
 
-		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, &savedPassDSV);
+		ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedRTVs, &savedDSV);
 
-		extentSavedResolution = UnscaledPassState::Capture(&a_rtMgr, nullptr);
+		savedResolution = UnscaledPassState::Capture(&a_rtMgr, nullptr);
 		ApplyExtentOverride(true);
-		scaledTargetsOverridden = true;
+		overridden = true;
 
-		StageExtentDepth();
+		a_owner.depthStaging.Stage(widthRatio, heightRatio);
 		return true;
 	}
 
-	void Upscaling::ApplyScaledTargetMetadata(const UnscaledPassState& a_snapshot, bool a_takeSnapshot)
+	void Upscaling::ExtentOverride::ApplyScaledTargetMetadata(const UnscaledPassState& a_snapshot, bool a_takeSnapshot)
 	{
 		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
-		for (std::uint32_t i = 0; i < kProxyTargetMetaCount; ++i) {
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetMetaCount; ++i) {
 			if (a_takeSnapshot) {
-				fullRenderTargetMeta[i] = rtMgr.renderTargetDataArray[i];
+				fullMeta[i] = rtMgr.renderTargetDataArray[i];
 			}
 			rtMgr.renderTargetDataArray[i].width = static_cast<std::uint32_t>(
-				static_cast<float>(fullRenderTargetMeta[i].width) * a_snapshot.widthScale);
+				static_cast<float>(fullMeta[i].width) * a_snapshot.widthScale);
 			rtMgr.renderTargetDataArray[i].height = static_cast<std::uint32_t>(
-				static_cast<float>(fullRenderTargetMeta[i].height) * a_snapshot.heightScale);
+				static_cast<float>(fullMeta[i].height) * a_snapshot.heightScale);
 		}
 	}
 
-	void Upscaling::RestoreFullRenderTargetMetadata()
+	void Upscaling::ExtentOverride::RestoreFullRenderTargetMetadata()
 	{
 		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
-		for (std::uint32_t i = 0; i < kProxyTargetMetaCount; ++i) {
-			rtMgr.renderTargetDataArray[i] = fullRenderTargetMeta[i];
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetMetaCount; ++i) {
+			rtMgr.renderTargetDataArray[i] = fullMeta[i];
 		}
 	}
 
-	void Upscaling::SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve)
+	void Upscaling::ExtentOverride::SwapBoundPSResources(ID3D11DeviceContext* a_ctx, const std::function<ID3D11ShaderResourceView*(ID3D11ShaderResourceView*)>& a_resolve)
 	{
 		if (!a_ctx) {
 			return;
 		}
-		ID3D11ShaderResourceView* boundSRVs[kProxySRVSlotCount] = {};
-		a_ctx->PSGetShaderResources(0, kProxySRVSlotCount, boundSRVs);
-		for (std::uint32_t slot = 0; slot < kProxySRVSlotCount; ++slot) {
+		ID3D11ShaderResourceView* boundSRVs[ExtentOverride::kProxySRVSlotCount] = {};
+		a_ctx->PSGetShaderResources(0, ExtentOverride::kProxySRVSlotCount, boundSRVs);
+		for (std::uint32_t slot = 0; slot < ExtentOverride::kProxySRVSlotCount; ++slot) {
 			if (!boundSRVs[slot]) {
 				continue;
 			}
@@ -291,7 +303,7 @@ namespace F4R_Upscaling
 		}
 	}
 
-	void Upscaling::ApplyExtentOverride(bool a_takeMetadataSnapshot)
+	void Upscaling::ExtentOverride::ApplyExtentOverride(bool a_takeMetadataSnapshot)
 	{
 		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
@@ -300,27 +312,27 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-			const std::uint32_t slot = ResolveRenderTargetID(kProxyTargets[i]);
+		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+			const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 			if (slot >= rendererData->renderTargets.size()) {
 				continue;
 			}
-			rendererData->renderTargets[slot] = scaledProxies[i];
+			rendererData->renderTargets[slot] = proxies[i];
 		}
 
-		ApplyScaledTargetMetadata(extentSavedResolution, a_takeMetadataSnapshot);
+		ApplyScaledTargetMetadata(savedResolution, a_takeMetadataSnapshot);
 
 		SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
-			return ResolveSwappedSRV(a_bound, fullScaledTargets, scaledProxies);
+			return ResolveSwappedSRV(a_bound, fullTargets, proxies);
 		});
 
 		DropDynamicResolutionToFullExtent(rtMgr);
 		SetDynamicViewportDefault(rtMgr, false);
 	}
 
-	void Upscaling::ReassertFullExtentOverride()
+	void Upscaling::ExtentOverride::Reassert()
 	{
-		if (!scaledTargetsOverridden) {
+		if (!overridden) {
 			return;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
@@ -331,7 +343,7 @@ namespace F4R_Upscaling
 		ApplyExtentOverride(false);
 	}
 
-	bool Upscaling::WillDeferredScatterRun() const
+	bool Upscaling::ExtentOverride::WillDeferredScatterRun() const
 	{
 		if (!IsOG()) {
 			return false;
@@ -361,68 +373,68 @@ namespace F4R_Upscaling
 		return result;
 	}
 
-	void Upscaling::CloseExtentPhase(std::span<const std::uint32_t> a_copyOut)
+	void Upscaling::ExtentOverride::Close(Upscaling& a_owner, std::span<const std::uint32_t> a_copyOut)
 	{
-		if (!scaledTargetsOverridden) {
+		if (!overridden) {
 			return;
 		}
 		auto& a_rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* ctx = GetImmediateContext();
 
-		UnstageExtentDepth();
+		a_owner.depthStaging.Unstage();
 
 		RestoreFullRenderTargetMetadata();
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		if (rendererData) {
-			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-				const std::uint32_t slot = ResolveRenderTargetID(kProxyTargets[i]);
+			for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+				const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 				if (slot >= rendererData->renderTargets.size()) {
 					continue;
 				}
-				if (ctx && std::ranges::find(a_copyOut, kProxyTargets[i]) != a_copyOut.end()) {
-					auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(scaledProxies[i].texture);
-					auto* originalTexture = reinterpret_cast<ID3D11Texture2D*>(fullScaledTargets[i].texture);
+				if (ctx && std::ranges::find(a_copyOut, ExtentOverride::kProxyTargets[i]) != a_copyOut.end()) {
+					auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(proxies[i].texture);
+					auto* originalTexture = reinterpret_cast<ID3D11Texture2D*>(fullTargets[i].texture);
 					if (proxyTexture && originalTexture) {
 						D3D11_TEXTURE2D_DESC proxyDesc{};
 						proxyTexture->GetDesc(&proxyDesc);
 						detail::CopyExtentRegion(ctx, originalTexture, proxyTexture, proxyDesc.Width, proxyDesc.Height);
 					}
 				}
-				rendererData->renderTargets[slot] = fullScaledTargets[i];
+				rendererData->renderTargets[slot] = fullTargets[i];
 			}
 		}
 
 		if (ctx) {
 			SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
-				return ResolveSwappedSRV(a_bound, scaledProxies, fullScaledTargets);
+				return ResolveSwappedSRV(a_bound, proxies, fullTargets);
 			});
 		}
 
-		a_rtMgr.SetDynamicResolutionState(extentSavedResolution.widthScale, extentSavedResolution.heightScale, extentSavedResolution.active);
-		SetDynamicViewportDefault(a_rtMgr, extentSavedResolution.viewportDefault);
+		a_rtMgr.SetDynamicResolutionState(savedResolution.widthScale, savedResolution.heightScale, savedResolution.active);
+		SetDynamicViewportDefault(a_rtMgr, savedResolution.viewportDefault);
 
 		if (ctx) {
-			ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedPassRTVs, savedPassDSV);
+			ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, savedRTVs, savedDSV);
 		}
 		for (std::uint32_t i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
-			SafeRelease(savedPassRTVs[i]);
-			savedPassRTVs[i] = nullptr;
+			SafeRelease(savedRTVs[i]);
+			savedRTVs[i] = nullptr;
 		}
-		SafeRelease(savedPassDSV);
-		savedPassDSV = nullptr;
+		SafeRelease(savedDSV);
+		savedDSV = nullptr;
 
-		scaledTargetsOverridden = false;
+		overridden = false;
 	}
 
 	void Upscaling::CancelExtentPhase()
 	{
-		if (!scaledTargetsOverridden) {
+		if (!extent.overridden) {
 			return;
 		}
-		SSLRPassOpen = false;
+		SSLR.passOpen = false;
 		compositePassOpen = false;
-		CloseExtentPhase(std::span<const std::uint32_t>{});
-		PopUnitScreenTriangle();
+		extent.Close(*this, {});
+		triangle.PopUnitScreenTriangle();
 	}
 }

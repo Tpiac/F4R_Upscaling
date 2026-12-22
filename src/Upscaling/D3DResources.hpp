@@ -86,10 +86,6 @@ namespace F4R_Upscaling
 		};
 		static_assert(sizeof(EdgeClampConstants) % 16 == 0);
 
-		inline constexpr std::array<std::string_view, 4> kDLSSPresetLetters{
-			"J", "K", "L", "M"
-		};
-
 		[[nodiscard]] ID3D11ComputeShader* CreateComputeShaderFromBytecode(
 			const unsigned char* a_bytecode,
 			unsigned int a_bytecodeSize,
@@ -165,9 +161,5 @@ namespace F4R_Upscaling
 			ID3D11Device* a_device,
 			std::string_view a_name,
 			std::uint32_t a_size);
-
-		std::string_view MethodName(Method a_method);
-
-		std::string_view QualityName(QualityMode a_qualityMode);
 	}
 }

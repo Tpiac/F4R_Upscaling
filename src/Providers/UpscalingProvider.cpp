@@ -1,6 +1,6 @@
 #include "Providers/UpscalingProvider.hpp"
 #include "PCH.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 #if F4R_HAS_DLSS
 #include "Providers/Streamline.hpp"
 #endif
@@ -190,7 +190,7 @@ namespace F4R_Upscaling
 		}
 		if (!XeSS.device) {
 			if (!XeSS.CreateD3D12(a_device, GetImmediateContext())) {
-				F4R_Upscaling::g_logger->LogError("EnsureUpscalerResources: D3D12 interop failed");
+				F4R_Upscaling::g_logger->LogError("ProviderSession::Ensure: D3D12 interop failed");
 				F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", "D3D12 interop unavailable");
 				return false;
 			}

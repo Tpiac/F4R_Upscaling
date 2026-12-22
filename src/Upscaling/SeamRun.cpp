@@ -1,6 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 #include "Upscaling/SeamState.hpp"
 #include "Providers/UpscalingProvider.hpp"
 
@@ -29,9 +29,9 @@ namespace F4R_Upscaling
 
 		auto& liveTarget = rendererData->renderTargets[mainSlot];
 		if (liveTarget.texture) {
-			for (std::uint32_t i = 0; i < kProxyTargetCount; ++i) {
-				if (scaledProxies[i].texture == liveTarget.texture && fullScaledTargets[i].texture) {
-					liveTarget = fullScaledTargets[i];
+			for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+				if (extent.proxies[i].texture == liveTarget.texture && extent.fullTargets[i].texture) {
+					liveTarget = extent.fullTargets[i];
 					F4R_Upscaling::g_logger->LogInformation("Seam publication: restored scaled proxy slot {} before publish", i);
 					break;
 				}
@@ -137,14 +137,14 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		if (!inImageSpaceScope) {
+		if (!frame.inImageSpaceScope) {
 			return false;
 		}
-		runUpscalerThisFrame = uiFullEffectsPath && OwnsFrameState();
-		if (!runUpscalerThisFrame) {
+		frame.runUpscaler = frame.fullEffectsPath && OwnsFrameState();
+		if (!frame.runUpscaler) {
 			return false;
 		}
-		providerOutputLatched = false;
+		runOutcome.providerOutputLatched = false;
 
 		std::uint32_t renderW = ScaledExtent(state->screenWidth, currentScale);
 		std::uint32_t renderH = ScaledExtent(state->screenHeight, currentScale);
@@ -160,22 +160,22 @@ namespace F4R_Upscaling
 				return false;
 			}
 			RestoreChainBuffers(renderW, renderH);
-			ReturnChainToFullExtent();
-			providerOutputLatched = false;
-			OverrideVATSMask();
+			triangle.ReturnChainToFullExtent();
+			runOutcome.providerOutputLatched = false;
+			VATS.Override();
 			return true;
 		};
 		const auto noteSpatialRecovery = [&]() {
-			if (++spatialRecoveryRun >= kMaxSpatialRecoveryRun) {
-				QueueNativeFallback();
-				spatialRecoveryRun = 0;
+			if (++runOutcome.spatialRecoveryRun >= kMaxSpatialRecoveryRun) {
+				runOutcome.QueueNativeFallback();
+				runOutcome.spatialRecoveryRun = 0;
 			}
 		};
 		const auto recoverSpatialOrFail = [&]() {
 			if (!finishSpatialRecovery()) {
-				ReturnChainToFullExtent();
-				QueueNativeFallback();
-				providerOutputLatched = false;
+				triangle.ReturnChainToFullExtent();
+				runOutcome.QueueNativeFallback();
+				runOutcome.providerOutputLatched = false;
 				return false;
 			}
 			noteSpatialRecovery();
@@ -188,20 +188,20 @@ namespace F4R_Upscaling
 		}
 
 		if (!PrepareProviderInputs(renderW, renderH, settings.method)) {
-			ReturnChainToFullExtent();
-			QueueNativeFallback();
+			triangle.ReturnChainToFullExtent();
+			runOutcome.QueueNativeFallback();
 			return false;
 		}
 
-		const bool captured = worldFrameValid && worldFrameCount == state->frameCount;
+		const bool captured = world.valid && world.count == state->frameCount;
 		if (!captured) {
-			DiscardWorldFrame();
+			world.Discard(*this);
 		}
-		const bool worldFrame = captured && OwnWorldFrame(state->frameCount);
+		const bool worldFrame = captured && world.Own(state->frameCount);
 		if (!worldFrame) {
 			if (!finishSpatialRecovery()) {
-				QueueNativeFallback();
-				ReturnChainToFullExtent();
+				runOutcome.QueueNativeFallback();
+				triangle.ReturnChainToFullExtent();
 				return false;
 			}
 			return true;
@@ -209,7 +209,7 @@ namespace F4R_Upscaling
 
 		ID3D11Resource* providerOutput = nullptr;
 		ID3D11ShaderResourceView* providerOutputView = nullptr;
-		if (!activeProvider || !seamColor || !seamColor->resource || !seamMotion || !seamMotion->resource ||
+		if (!provider.active || !seamColor || !seamColor->resource || !seamMotion || !seamMotion->resource ||
 			!seamDepth || !seamDepth->resource ||
 			(settings.method == Method::DLSS && !seamColor->srv)) {
 			return recoverSpatialOrFail();
@@ -220,15 +220,15 @@ namespace F4R_Upscaling
 		inputs.depth = seamDepth->resource;
 		inputs.transparency = seamTransparency ? seamTransparency->resource : nullptr;
 		inputs.reactiveHint = reactiveMaskHint ? reactiveMaskHint->resource : nullptr;
-		inputs.jitterX = jitterX;
-		inputs.jitterY = jitterY;
+		inputs.jitterX = world.jitterX;
+		inputs.jitterY = world.jitterY;
 		inputs.renderWidth = renderW;
 		inputs.renderHeight = renderH;
 		inputs.qualityMode = providerQuality;
-		inputs.resetHistory = resetHistory;
+		inputs.resetHistory = runOutcome.resetHistory;
 		inputs.sharpness = settings.sharpness;
 		ProviderOutput output{};
-		if (!activeProvider->Evaluate(inputs, output)) {
+		if (!provider.active->Evaluate(inputs, output)) {
 			return recoverSpatialOrFail();
 		}
 		providerOutput = output.resource;
@@ -241,42 +241,42 @@ namespace F4R_Upscaling
 		ID3D11Resource* publicationOutput = providerOutput;
 		if (settings.method != Method::FSR3 &&
 			settings.sharpness > 0.0f &&
-			seamSharpenTexture &&
-			seamSharpenTexture->uav &&
-			RCASShader &&
-			RCASCB) {
+			provider.sharpenTexture &&
+			provider.sharpenTexture->uav &&
+			provider.RCASShader &&
+			provider.RCASCB) {
 			const float sharpness = std::clamp(settings.sharpness, 0.0f, 1.0f);
 			detail::RCASConstants constants{};
 			constants.sharpness = std::exp2(2.0f * sharpness - 2.0f);
-			ctx->UpdateSubresource(RCASCB, 0, nullptr, &constants, 0, 0);
+			ctx->UpdateSubresource(provider.RCASCB, 0, nullptr, &constants, 0, 0);
 
 			D3D11_TEXTURE2D_DESC sharpenDesc{};
-			seamSharpenTexture->resource->GetDesc(&sharpenDesc);
-			detail::RunComputePass(ctx, RCASShader, RCASCB, &providerOutputView, 1, seamSharpenTexture->uav,
+			provider.sharpenTexture->resource->GetDesc(&sharpenDesc);
+			detail::RunComputePass(ctx, provider.RCASShader, provider.RCASCB, &providerOutputView, 1, provider.sharpenTexture->uav,
 				(sharpenDesc.Width + kDispatchGroupSize - 1) / kDispatchGroupSize, (sharpenDesc.Height + kDispatchGroupSize - 1) / kDispatchGroupSize);
-			publicationOutput = seamSharpenTexture->resource;
+			publicationOutput = provider.sharpenTexture->resource;
 		}
 
 		RestoreChainBuffers(renderW, renderH);
 		if (!CopyToMainRenderTarget(publicationOutput)) {
 			if (!RunSpatialRecovery(renderW, renderH)) {
-				ReturnChainToFullExtent();
-				QueueNativeFallback();
-				providerOutputLatched = false;
+				triangle.ReturnChainToFullExtent();
+				runOutcome.QueueNativeFallback();
+				runOutcome.providerOutputLatched = false;
 				return false;
 			}
-			ReturnChainToFullExtent();
-			providerOutputLatched = false;
-			OverrideVATSMask();
+			triangle.ReturnChainToFullExtent();
+			runOutcome.providerOutputLatched = false;
+			VATS.Override();
 			noteSpatialRecovery();
 			return true;
 		}
 
-		resetHistory = false;
-		providerOutputLatched = true;
-		spatialRecoveryRun = 0;
-		ReturnChainToFullExtent();
-		OverrideVATSMask();
+		runOutcome.resetHistory = false;
+		runOutcome.providerOutputLatched = true;
+		runOutcome.spatialRecoveryRun = 0;
+		triangle.ReturnChainToFullExtent();
+		VATS.Override();
 		return true;
 	}
 }

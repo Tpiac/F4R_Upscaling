@@ -1,6 +1,6 @@
 #include "PCH.hpp"
 #include "Upscaling/Upscaling.hpp"
-#include "Upscaling/Device.hpp"
+#include "Upscaling/D3DResources.hpp"
 
 #include "Shaders/MVFix.hpp"
 #include "Shaders/RCAS.hpp"
@@ -11,17 +11,18 @@
 
 namespace F4R_Upscaling
 {
-	void Upscaling::EnsureSharpenResources(
+	void Upscaling::ProviderSession::EnsureSharpen(
+		Upscaling& a_owner,
 		ID3D11Device* a_device,
 		std::uint32_t a_width,
 		std::uint32_t a_height,
 		DXGI_FORMAT a_textureFormat,
 		DXGI_FORMAT a_srvFormat)
 	{
-		if (!a_device || settings.sharpness <= 0.0f) {
+		if (!a_device || a_owner.settings.sharpness <= 0.0f) {
 			return;
 		}
-		if (settings.method != Method::DLSS && settings.method != Method::XeSS) {
+		if (a_owner.settings.method != Method::DLSS && a_owner.settings.method != Method::XeSS) {
 			return;
 		}
 		if (!RCASCB) {
@@ -30,12 +31,12 @@ namespace F4R_Upscaling
 		if (!RCASShader) {
 			RCASShader = detail::CreateComputeShaderFromBytecode(kRCAS, kRCASSize, a_device);
 		}
-		if (!seamSharpenTexture) {
-			seamSharpenTexture = detail::CreateSharpenTexture(a_device, a_width, a_height, a_textureFormat, a_srvFormat);
+		if (!sharpenTexture) {
+			sharpenTexture = detail::CreateSharpenTexture(a_device, a_width, a_height, a_textureFormat, a_srvFormat);
 		}
 	}
 
-	void Upscaling::EnsureMotionVectorFixResources(ID3D11Device* a_device)
+	void Upscaling::ProviderSession::EnsureMotionVectorFix(ID3D11Device* a_device)
 	{
 		if (!a_device) {
 			return;
@@ -45,7 +46,7 @@ namespace F4R_Upscaling
 		}
 	}
 
-	void Upscaling::EnsureUpscalerResources()
+	void Upscaling::ProviderSession::Ensure(Upscaling& a_owner)
 	{
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto& state = *RE::BSGraphics::State::GetSingleton();
@@ -113,12 +114,12 @@ namespace F4R_Upscaling
 									   cachedHeight != state.screenHeight ||
 									   cachedFormat != backBufferFormat;
 
-			if (!outputChanged && cachedMethod == settings.method) {
-				EnsureSharpenResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
-				EnsureSeamResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
+			if (!outputChanged && cachedMethod == a_owner.settings.method) {
+				EnsureSharpen(a_owner, device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
+				a_owner.EnsureSeamResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
 				return;
 			}
-			activeProvider.reset();
+			active.reset();
 #if F4R_HAS_XESS
 			{
 				auto& XeSS = F4R_Upscaling::XeSS::GetSingleton();
@@ -128,20 +129,18 @@ namespace F4R_Upscaling
 				}
 			}
 #endif
-			ReleaseHeldChainTriangle();
-			ReleaseSeamResources();
+			a_owner.triangle.ReleaseHeldChainTriangle();
+			a_owner.ReleaseSeamResources();
 			SafeRelease(RCASCB);
 			SafeRelease(MVFixShader);
 			SafeRelease(RCASShader);
-			SafeRelease(fullExtentDepthShader);
-			SafeRelease(linearDepthShader);
-			SafeRelease(linearDepthCB);
+			a_owner.depthStaging.ReleaseShaders();
 			resourcesCreated = false;
 		}
 
-		const auto method = settings.method;
+		const auto method = a_owner.settings.method;
 
-		QualityMode effectiveQuality = settings.qualityMode;
+		QualityMode effectiveQuality = a_owner.settings.qualityMode;
 #if F4R_HAS_XESS
 		auto& XeSS = F4R_Upscaling::XeSS::GetSingleton();
 		if (method == Method::XeSS) {
@@ -156,10 +155,10 @@ namespace F4R_Upscaling
 #endif
 
 #if F4R_HAS_DLSS
-		const bool madeProvider = !activeProvider;
+		const bool madeProvider = !active;
 #endif
-		if (!activeProvider) {
-			activeProvider = CreateUpscalingProvider(method);
+		if (!active) {
+			active = CreateUpscalingProvider(method);
 		}
 
 		ProviderConfig cfg;
@@ -172,15 +171,15 @@ namespace F4R_Upscaling
 		cfg.outputHeight = state.screenHeight;
 		cfg.outputFormat = backBufferFormat;
 
-		const bool ensured = activeProvider && activeProvider->EnsureResources(device, cfg);
+		const bool ensured = active && active->EnsureResources(device, cfg);
 
 #if F4R_HAS_DLSS
 		if (method == Method::DLSS) {
 			if (!ensured) {
-				activeProvider.reset();
+				active.reset();
 				return;
 			}
-			if (madeProvider && g_enbLoaded && settings.qualityMode != QualityMode::Native) {
+			if (madeProvider && g_enbLoaded && a_owner.settings.qualityMode != QualityMode::Native) {
 				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for DLSS");
 			}
 		}
@@ -188,10 +187,10 @@ namespace F4R_Upscaling
 #if F4R_HAS_FSR3
 		if (method == Method::FSR3) {
 			if (!ensured) {
-				F4R_Upscaling::g_logger->LogError("EnsureUpscalerResources: FSR3 provider unavailable");
-				activeProvider.reset();
+				F4R_Upscaling::g_logger->LogError("ProviderSession::Ensure: FSR3 provider unavailable");
+				active.reset();
 			}
-			else if (g_enbLoaded && settings.qualityMode != QualityMode::Native) {
+			else if (g_enbLoaded && a_owner.settings.qualityMode != QualityMode::Native) {
 				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for FSR3");
 			}
 		}
@@ -202,25 +201,25 @@ namespace F4R_Upscaling
 			XeSS.disabled = true;
 			XeSS.DestroyContext();
 			XeSS.TeardownD3D12();
-			activeProvider.reset();
-			upsclEnabled = false;
-			currentScale = 1.0f;
+			active.reset();
+			a_owner.upsclEnabled = false;
+			a_owner.currentScale = 1.0f;
 			DropDynamicResolutionToFullExtent(rtMgrFb);
 			rtMgrFb.SetCurrentViewportForceToRenderTargetDimensions();
-			resetHistory = true;
+			a_owner.runOutcome.RequestResetHistory();
 			return;
 		}
 #endif
 		if (method == Method::DLSS || method == Method::FSR3 || method == Method::XeSS) {
-			EnsureSharpenResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
-			EnsureSeamResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
+			EnsureSharpen(a_owner, device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
+			a_owner.EnsureSeamResources(device, chainWidth, chainHeight, chainFormat, chainTypedFormat);
 		}
 
 		resourcesCreated = true;
 		cachedWidth = state.screenWidth;
 		cachedHeight = state.screenHeight;
 		cachedFormat = backBufferFormat;
-		cachedMethod = settings.method;
+		cachedMethod = a_owner.settings.method;
 		F4R_Upscaling::g_logger->LogInformation("Scene Color: {}", DxgiFormatName(chainTypedFormat));
 		F4R_Upscaling::g_logger->LogInformation("Frame Buffer: {}", DxgiFormatName(backBufferFormat));
 	}
