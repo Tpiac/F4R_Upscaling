@@ -208,8 +208,8 @@ namespace F4R_Upscaling
 		}
 		if (settings.method == Method::DLSS || settings.method == Method::XeSS) {
 			EnsureMotionVectorFixResources(a_device);
-			if (!seamMvFixCB) {
-				seamMvFixCB = detail::CreateConstantBuffer(a_device, "seamMvFixCB", sizeof(detail::MotionViewConstants));
+			if (!seamMVFixCB) {
+				seamMVFixCB = detail::CreateConstantBuffer(a_device, "seamMVFixCB", sizeof(detail::MotionViewConstants));
 			}
 		}
 
@@ -271,38 +271,38 @@ namespace F4R_Upscaling
 			}
 		}
 
-		auto* vatsSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[slots.vats].srView);
-		if (vatsSource) {
-			D3D11_SHADER_RESOURCE_VIEW_DESC vatsView{};
-			vatsSource->GetDesc(&vatsView);
-			bool recreate = !vatsMaskTarget || !vatsMaskTarget->resource || !vatsMaskTarget->srv || !vatsMaskTarget->rtv;
+		auto* VATSSource = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[slots.VATS].srView);
+		if (VATSSource) {
+			D3D11_SHADER_RESOURCE_VIEW_DESC VATSView{};
+			VATSSource->GetDesc(&VATSView);
+			bool recreate = !VATSMaskTarget || !VATSMaskTarget->resource || !VATSMaskTarget->srv || !VATSMaskTarget->rtv;
 			if (!recreate) {
 				D3D11_TEXTURE2D_DESC current{};
-				vatsMaskTarget->resource->GetDesc(&current);
-				recreate = current.Width != state.screenWidth || current.Height != state.screenHeight || current.Format != vatsView.Format;
+				VATSMaskTarget->resource->GetDesc(&current);
+				recreate = current.Width != state.screenWidth || current.Height != state.screenHeight || current.Format != VATSView.Format;
 			}
 			if (recreate) {
-				vatsMaskTarget.reset();
-				vatsMaskTarget = std::make_unique<Texture2D>();
+				VATSMaskTarget.reset();
+				VATSMaskTarget = std::make_unique<Texture2D>();
 				D3D11_TEXTURE2D_DESC texDesc{};
 				texDesc.Width = state.screenWidth;
 				texDesc.Height = state.screenHeight;
 				texDesc.MipLevels = 1;
 				texDesc.ArraySize = 1;
-				texDesc.Format = vatsView.Format;
+				texDesc.Format = VATSView.Format;
 				texDesc.SampleDesc.Count = 1;
 				texDesc.Usage = D3D11_USAGE_DEFAULT;
 				texDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-				HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &vatsMaskTarget->resource);
+				HRESULT hr = a_device->CreateTexture2D(&texDesc, nullptr, &VATSMaskTarget->resource);
 				if (SUCCEEDED(hr)) {
-					hr = a_device->CreateShaderResourceView(vatsMaskTarget->resource, nullptr, &vatsMaskTarget->srv);
+					hr = a_device->CreateShaderResourceView(VATSMaskTarget->resource, nullptr, &VATSMaskTarget->srv);
 				}
 				if (SUCCEEDED(hr)) {
-					hr = a_device->CreateRenderTargetView(vatsMaskTarget->resource, nullptr, &vatsMaskTarget->rtv);
+					hr = a_device->CreateRenderTargetView(VATSMaskTarget->resource, nullptr, &VATSMaskTarget->rtv);
 				}
 				if (FAILED(hr)) {
-					F4R_Upscaling::g_logger->LogWarning("vatsMaskTarget: creation failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
-					vatsMaskTarget.reset();
+					F4R_Upscaling::g_logger->LogWarning("VATSMaskTarget: creation failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
+					VATSMaskTarget.reset();
 				}
 			}
 		}
@@ -443,15 +443,15 @@ namespace F4R_Upscaling
 		return true;
 	}
 
-	bool Upscaling::PrepareMvFixInputs(std::uint32_t a_width, std::uint32_t a_height)
+	bool Upscaling::PrepareMVFixInputs(std::uint32_t a_width, std::uint32_t a_height)
 	{
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		if (!rendererData || !ctx || a_width < 1 || a_height < 1) {
 			return false;
 		}
-		if (!mvFixShader || !seamMvFixCB || !seamViewDepthCB || !seamColor || !seamColor->uav || !seamDepth || !seamDepth->uav || !seamMotion || !seamMotion->uav || !seamTransparency) {
-			if (ShouldLogOnce("mvfix-inputs-missing")) {
+		if (!MVFixShader || !seamMVFixCB || !seamViewDepthCB || !seamColor || !seamColor->uav || !seamDepth || !seamDepth->uav || !seamMotion || !seamMotion->uav || !seamTransparency) {
+			if (ShouldLogOnce("MVFix-inputs-missing")) {
 				F4R_Upscaling::g_logger->LogWarning("MVFix: shaders or seam outputs unavailable, keeping the current inputs");
 			}
 			return false;
@@ -479,15 +479,15 @@ namespace F4R_Upscaling
 		detail::MotionViewConstants mvConstants{};
 		mvConstants.renderExtentX = static_cast<float>(a_width);
 		mvConstants.renderExtentY = static_cast<float>(a_height);
-		ctx->UpdateSubresource(seamMvFixCB, 0, nullptr, &mvConstants, 0, 0);
+		ctx->UpdateSubresource(seamMVFixCB, 0, nullptr, &mvConstants, 0, 0);
 
 		ID3D11ShaderResourceView* mvSRVs[2] = { motionSRV, depthSRV };
 		ID3D11UnorderedAccessView* mvUAVs[1] = { seamMotion->uav };
-		ID3D11Buffer* mvBuffers[2] = { seamMvFixCB, seamViewDepthCB };
+		ID3D11Buffer* mvBuffers[2] = { seamMVFixCB, seamViewDepthCB };
 		ctx->CSSetShaderResources(1, 2, mvSRVs);
 		ctx->CSSetUnorderedAccessViews(1, 1, mvUAVs, nullptr);
 		ctx->CSSetConstantBuffers(0, 2, mvBuffers);
-		ctx->CSSetShader(mvFixShader, nullptr, 0);
+		ctx->CSSetShader(MVFixShader, nullptr, 0);
 		ctx->Dispatch((a_width + kDispatchGroupSize - 1) / kDispatchGroupSize, (a_height + kDispatchGroupSize - 1) / kDispatchGroupSize, 1);
 
 		UnbindComputePipeline(ctx, 3, 3, 2);
@@ -503,7 +503,7 @@ namespace F4R_Upscaling
 				if (!DispatchInputPrepare(a_width, a_height)) {
 					return false;
 				}
-				return PrepareMvFixInputs(a_width, a_height);
+				return PrepareMVFixInputs(a_width, a_height);
 			case Method::FSR3:
 				return DispatchInputPrepare(a_width, a_height);
 			default:

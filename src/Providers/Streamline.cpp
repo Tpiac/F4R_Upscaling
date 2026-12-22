@@ -46,7 +46,7 @@ namespace F4R_Upscaling
 			return sl::float3(a_v[0], a_v[1], a_v[2]);
 		}
 
-		std::optional<sl::DLSSMode> MapQualityToDlssMode(QualityMode a_qualityMode) noexcept
+		std::optional<sl::DLSSMode> MapQualityToDLSSMode(QualityMode a_qualityMode) noexcept
 		{
 			switch (a_qualityMode) {
 				case QualityMode::Native:
@@ -128,12 +128,12 @@ namespace F4R_Upscaling
 		}
 	}
 
-	void Streamline::ProbeDlssSupport(IDXGIAdapter* a_adapter)
+	void Streamline::ProbeDLSSSupport(IDXGIAdapter* a_adapter)
 	{
 		F4R_Upscaling::g_logger->LogInformation("DLSS: probing support");
 
 		if (!a_adapter) {
-			F4R_Upscaling::g_logger->LogWarning("ProbeDlssSupport: adapter is null");
+			F4R_Upscaling::g_logger->LogWarning("ProbeDLSSSupport: adapter is null");
 			return;
 		}
 
@@ -183,9 +183,9 @@ namespace F4R_Upscaling
 	void Streamline::BindStreamlineFunctions()
 	{
 		if (featureDLSS) {
-			const bool dlssBound =
+			const bool DLSSBound =
 				slGetFeatureFunction(sl::kFeatureDLSS, "slDLSSSetOptions", reinterpret_cast<void*&>(slDLSSSetOptions)) == sl::Result::eOk;
-			if (!dlssBound) {
+			if (!DLSSBound) {
 				F4R_Upscaling::g_logger->LogWarning("Streamline: slDLSSSetOptions not resolved, DLSS dispatch unavailable");
 			}
 		}
@@ -343,7 +343,7 @@ namespace F4R_Upscaling
 		QualityMode a_qualityMode)
 	{
 		if (!AcquireFrameToken()) {
-			if (ShouldLogOnce("streamline-token-failed-dlss-evaluate")) {
+			if (ShouldLogOnce("streamline-token-failed-DLSS-evaluate")) {
 				F4R_Upscaling::g_logger->LogError("Frame token acquisition failed");
 			}
 			return false;
@@ -359,7 +359,7 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		const auto mode = MapQualityToDlssMode(a_qualityMode);
+		const auto mode = MapQualityToDLSSMode(a_qualityMode);
 		if (!mode) {
 			F4R_Upscaling::g_logger->LogError("DLSS: unsupported quality mode {}", static_cast<int>(a_qualityMode));
 			return false;
@@ -380,7 +380,7 @@ namespace F4R_Upscaling
 		};
 
 		const sl::DLSSPreset preset = kDLSSPresetMap.at(
-			static_cast<std::size_t>(Upscaling::GetSingleton().settings.dlssPreset));
+			static_cast<std::size_t>(Upscaling::GetSingleton().settings.DLSSPreset));
 
 		options.dlaaPreset = options.qualityPreset = options.balancedPreset =
 			options.performancePreset = options.ultraPerformancePreset =
@@ -392,7 +392,7 @@ namespace F4R_Upscaling
 		}
 		sl::Result res = slDLSSSetOptions(viewport, options);
 		if (res != sl::Result::eOk) {
-			if (ShouldLogOnce("streamline-dlss-options-rejected")) {
+			if (ShouldLogOnce("streamline-DLSS-options-rejected")) {
 				F4R_Upscaling::g_logger->LogCritical("DLSS options were rejected (result={})", static_cast<int>(res));
 			}
 			return false;

@@ -128,7 +128,7 @@ namespace F4R_Upscaling
 					streamline.slSetD3DDevice(*a_device);
 				}
 
-				streamline.ProbeDlssSupport(a_adapter);
+				streamline.ProbeDLSSSupport(a_adapter);
 
 				streamline.BindStreamlineFunctions();
 			}

@@ -41,10 +41,10 @@ namespace F4R_Upscaling
 
 	FidelityFX::~FidelityFX()
 	{
-		if (!fsrScratchBuffer.empty()) {
-			ffxFsr3ContextDestroy(&fsrContext);
-			fsrScratchBuffer.clear();
-			fsrScratchBuffer.shrink_to_fit();
+		if (!FSRScratchBuffer.empty()) {
+			ffxFsr3ContextDestroy(&FSRContext);
+			FSRScratchBuffer.clear();
+			FSRScratchBuffer.shrink_to_fit();
 		}
 	}
 
@@ -54,14 +54,14 @@ namespace F4R_Upscaling
 		std::uint32_t backBufferHeight,
 		DXGI_FORMAT backBufferFormat)
 	{
-		if (!fsrScratchBuffer.empty()) {
+		if (!FSRScratchBuffer.empty()) {
 			F4R_Upscaling::g_logger->LogWarning("CreateFSRResources: already created, skipping");
 			return true;
 		}
 
 		size_t scratchSize = ffxGetScratchMemorySizeDX11(FFX_FSR3UPSCALER_CONTEXT_COUNT);
-		fsrScratchBuffer.assign(scratchSize, std::byte{ 0 });
-		if (fsrScratchBuffer.empty() && scratchSize > 0) {
+		FSRScratchBuffer.assign(scratchSize, std::byte{ 0 });
+		if (FSRScratchBuffer.empty() && scratchSize > 0) {
 			F4R_Upscaling::g_logger->LogError("CreateFSRResources: allocation failed");
 			return false;
 		}
@@ -69,13 +69,13 @@ namespace F4R_Upscaling
 		FfxErrorCode err = ffxGetInterfaceDX11(
 			&backendInterface,
 			reinterpret_cast<FfxDevice>(device),
-			fsrScratchBuffer.data(),
+			FSRScratchBuffer.data(),
 			scratchSize,
 			FFX_FSR3UPSCALER_CONTEXT_COUNT);
 		if (err != FFX_OK) {
 			F4R_Upscaling::g_logger->LogError("CreateFSRResources: ffxGetInterfaceDX11 failed error={}", static_cast<int>(err));
-			fsrScratchBuffer.clear();
-			fsrScratchBuffer.shrink_to_fit();
+			FSRScratchBuffer.clear();
+			FSRScratchBuffer.shrink_to_fit();
 			return false;
 		}
 
@@ -92,12 +92,12 @@ namespace F4R_Upscaling
 		contextDesc.fpMessage = nullptr;
 		contextDesc.backBufferFormat = ffxGetSurfaceFormatDX11(backBufferFormat);
 
-		err = ffxFsr3ContextCreate(&fsrContext, &contextDesc);
+		err = ffxFsr3ContextCreate(&FSRContext, &contextDesc);
 		if (err != FFX_OK) {
 			F4R_Upscaling::g_logger->LogError("FSR3 context creation failed error={} (0x{:x})",
 				static_cast<int>(err), static_cast<int>(err));
-			fsrScratchBuffer.clear();
-			fsrScratchBuffer.shrink_to_fit();
+			FSRScratchBuffer.clear();
+			FSRScratchBuffer.shrink_to_fit();
 			return false;
 		}
 
@@ -109,7 +109,7 @@ namespace F4R_Upscaling
 			{ FFX_FSR3UPSCALER_CONFIGURE_UPSCALE_KEY_FMINDISOCCLUSIONACCUMULATION, -0.333f },
 		} };
 		for (const auto& [key, value] : upscalerConstants) {
-			ffxFsr3SetUpscalerConstant(&fsrContext, key, const_cast<float*>(&value));
+			ffxFsr3SetUpscalerConstant(&FSRContext, key, const_cast<float*>(&value));
 		}
 
 		return true;
@@ -183,20 +183,20 @@ namespace F4R_Upscaling
 		dispatch.cameraFar = cameraFar;
 		dispatch.cameraFovAngleVertical = cameraFovAngleVertical;
 		dispatch.viewSpaceToMetersFactor = 1.828125f / 128.0f;
-		auto& fsrState = *RE::BSGraphics::State::GetSingleton();
+		auto& FSRState = *RE::BSGraphics::State::GetSingleton();
 		dispatch.renderSize.width = renderWidth;
 		dispatch.renderSize.height = renderHeight;
-		dispatch.upscaleSize.width = fsrState.screenWidth;
-		dispatch.upscaleSize.height = fsrState.screenHeight;
+		dispatch.upscaleSize.width = FSRState.screenWidth;
+		dispatch.upscaleSize.height = FSRState.screenHeight;
 		dispatch.flags = 0;
 		dispatch.frameID = static_cast<std::uint64_t>(RE::BSGraphics::State::GetSingleton()->frameCount);
 
-		FfxErrorCode err = ffxFsr3ContextDispatchUpscale(&fsrContext, &dispatch);
+		FfxErrorCode err = ffxFsr3ContextDispatchUpscale(&FSRContext, &dispatch);
 
 		UnbindComputePipeline(ctx, 16, 8, 1);
 
 		if (err != FFX_OK) {
-			if (ShouldLogOnce("fsr3-dispatch-failed")) {
+			if (ShouldLogOnce("FSR3-dispatch-failed")) {
 				F4R_Upscaling::g_logger->LogError("FSR3 upscale dispatch failed error={} (0x{:x})",
 					static_cast<int>(err), static_cast<int>(err));
 			}

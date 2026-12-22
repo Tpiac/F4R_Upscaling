@@ -100,7 +100,7 @@ namespace F4R_Upscaling
 		setEntry("fSharpness", FormatFloat(settings.sharpness),
 			"; RCAS sharpness - 0.0 = no sharpening, 1.0 = max");
 		if constexpr (kHasDLSS) {
-			setEntry("iDLSSPreset", std::to_string(static_cast<std::int32_t>(settings.dlssPreset)),
+			setEntry("iDLSSPreset", std::to_string(static_cast<std::int32_t>(settings.DLSSPreset)),
 				"; 0 = J, 1 = K (default), 2 = L, 3 = M");
 			setEntry("bEnableReflex", FormatBoolText(settings.enableReflex),
 				"; NVIDIA Reflex to reduce game latency");

@@ -182,7 +182,7 @@ namespace F4R_Upscaling
 		if (!scaledTargetsValid || scaledTargetsOverridden) {
 			return false;
 		}
-		if (hbaoActive) {
+		if (HBAOActive) {
 			return false;
 		}
 
@@ -420,7 +420,7 @@ namespace F4R_Upscaling
 		if (!scaledTargetsOverridden) {
 			return;
 		}
-		sslrPassOpen = false;
+		SSLRPassOpen = false;
 		compositePassOpen = false;
 		CloseExtentPhase(std::span<const std::uint32_t>{});
 		PopUnitScreenTriangle();

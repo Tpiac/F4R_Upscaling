@@ -97,9 +97,9 @@ namespace F4R_Upscaling
 			SafeRelease(biasedSamplerStates[i]);
 			SafeRelease(originalSamplerStates[i]);
 		}
-		SafeRelease(mvFixShader);
-		SafeRelease(rcasShader);
-		SafeRelease(rcasCB);
+		SafeRelease(MVFixShader);
+		SafeRelease(RCASShader);
+		SafeRelease(RCASCB);
 		ReleaseSeamResources();
 		SafeRelease(fullExtentDepthShader);
 		SafeRelease(linearDepthShader);
@@ -138,7 +138,7 @@ namespace F4R_Upscaling
 		auto method = settings.method;
 		upsclEnabled = false;
 		if (method == Method::Off) {
-			if (wasUpsclEnabled || fxaaStateSaved || samplerBiasActive) {
+			if (wasUpsclEnabled || FXAAStateSaved || samplerBiasActive) {
 				ReturnToVanilla();
 			}
 			currentScale = 1.0f;
@@ -149,16 +149,16 @@ namespace F4R_Upscaling
 		if (method == Method::DLSS) {
 			auto& streamline = Streamline::GetSingleton();
 			if (streamline.initialized && !streamline.featureDLSS) {
-				if (!dlssUnsupportedLogged) {
+				if (!DLSSUnsupportedLogged) {
 					settings.method = lastWorkingMethod;
 					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
-					dlssUnsupportedLogged = true;
+					DLSSUnsupportedLogged = true;
 					method = settings.method;
 					resetHistory = true;
 				}
 			}
 			else {
-				dlssUnsupportedLogged = false;
+				DLSSUnsupportedLogged = false;
 			}
 			if (method == Method::DLSS) {
 				upsclEnabled = streamline.initialized && streamline.featureDLSS;
@@ -421,7 +421,7 @@ namespace F4R_Upscaling
 				state->frameCount, currentScale);
 		}
 
-		ReinstateVatsMask();
+		ReinstateVATSMask();
 		if (OwnsFrameState()) {
 			state->SetTAAState(RE::BSGraphics::TAA_STATE::Disabled);
 			ReturnChainToFullExtent();

@@ -162,7 +162,7 @@ namespace F4R_Upscaling
 			RestoreChainBuffers(renderW, renderH);
 			ReturnChainToFullExtent();
 			providerOutputLatched = false;
-			OverrideVatsMask();
+			OverrideVATSMask();
 			return true;
 		};
 		const auto noteSpatialRecovery = [&]() {
@@ -243,16 +243,16 @@ namespace F4R_Upscaling
 			settings.sharpness > 0.0f &&
 			seamSharpenTexture &&
 			seamSharpenTexture->uav &&
-			rcasShader &&
-			rcasCB) {
+			RCASShader &&
+			RCASCB) {
 			const float sharpness = std::clamp(settings.sharpness, 0.0f, 1.0f);
 			detail::RCASConstants constants{};
 			constants.sharpness = std::exp2(2.0f * sharpness - 2.0f);
-			ctx->UpdateSubresource(rcasCB, 0, nullptr, &constants, 0, 0);
+			ctx->UpdateSubresource(RCASCB, 0, nullptr, &constants, 0, 0);
 
 			D3D11_TEXTURE2D_DESC sharpenDesc{};
 			seamSharpenTexture->resource->GetDesc(&sharpenDesc);
-			detail::RunComputePass(ctx, rcasShader, rcasCB, &providerOutputView, 1, seamSharpenTexture->uav,
+			detail::RunComputePass(ctx, RCASShader, RCASCB, &providerOutputView, 1, seamSharpenTexture->uav,
 				(sharpenDesc.Width + kDispatchGroupSize - 1) / kDispatchGroupSize, (sharpenDesc.Height + kDispatchGroupSize - 1) / kDispatchGroupSize);
 			publicationOutput = seamSharpenTexture->resource;
 		}
@@ -267,7 +267,7 @@ namespace F4R_Upscaling
 			}
 			ReturnChainToFullExtent();
 			providerOutputLatched = false;
-			OverrideVatsMask();
+			OverrideVATSMask();
 			noteSpatialRecovery();
 			return true;
 		}
@@ -276,7 +276,7 @@ namespace F4R_Upscaling
 		providerOutputLatched = true;
 		spatialRecoveryRun = 0;
 		ReturnChainToFullExtent();
-		OverrideVatsMask();
+		OverrideVATSMask();
 		return true;
 	}
 }

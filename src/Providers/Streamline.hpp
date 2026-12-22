@@ -52,7 +52,7 @@ namespace F4R_Upscaling
 
 		void LoadStreamlineInterposer();
 		void Initialize();
-		void ProbeDlssSupport(IDXGIAdapter* a_adapter);
+		void ProbeDLSSSupport(IDXGIAdapter* a_adapter);
 		void BindStreamlineFunctions();
 
 		bool AcquireFrameToken();

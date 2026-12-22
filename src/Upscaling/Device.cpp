@@ -350,9 +350,14 @@ namespace F4R_Upscaling
 		if (!unitScreenTriangle) {
 			return;
 		}
-		if (auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton()) {
-			imageSpaceManager->dynamicScreenTriShape = unitScreenTriangle;
+		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
+		if (!imageSpaceManager) {
+			if (ShouldLogOnce("unit-screen-triangle-lost-manager")) {
+				F4R_Upscaling::g_logger->LogWarning("Unit screen triangle kept because the image space manager is unavailable");
+			}
+			return;
 		}
+		imageSpaceManager->dynamicScreenTriShape = unitScreenTriangle;
 		unitScreenTriangle = nullptr;
 	}
 

@@ -61,7 +61,7 @@ namespace F4R_Upscaling
 
 	bool DLSSUpscalingProvider::EnsureResources(ID3D11Device* a_device, const ProviderConfig& a_config)
 	{
-		return EnsureOutputTexture(outputTexture_, a_device, a_config, "dlssOutputTexture");
+		return EnsureOutputTexture(outputTexture_, a_device, a_config, "DLSSOutputTexture");
 	}
 
 	bool DLSSUpscalingProvider::Evaluate(const ProviderInputs& a_inputs, ProviderOutput& a_output)
@@ -113,7 +113,7 @@ namespace F4R_Upscaling
 
 	bool FSR3UpscalingProvider::EnsureResources(ID3D11Device* a_device, const ProviderConfig& a_config)
 	{
-		if (!EnsureOutputTexture(outputTexture_, a_device, a_config, "fsrOutputTexture")) {
+		if (!EnsureOutputTexture(outputTexture_, a_device, a_config, "FSROutputTexture")) {
 			return false;
 		}
 		if (!fidelityFX_) {
@@ -177,19 +177,19 @@ namespace F4R_Upscaling
 
 	bool XeSSUpscalingProvider::EnsureResources(ID3D11Device* a_device, const ProviderConfig& a_config)
 	{
-		auto& xess = XeSS::GetSingleton();
-		if (xess.disabled) {
+		auto& XeSS = F4R_Upscaling::XeSS::GetSingleton();
+		if (XeSS.disabled) {
 			return false;
 		}
-		if (!xess.loaded) {
-			xess.Load();
+		if (!XeSS.loaded) {
+			XeSS.Load();
 		}
-		if (!xess.loaded) {
+		if (!XeSS.loaded) {
 			F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", "libxess unavailable");
 			return false;
 		}
-		if (!xess.device) {
-			if (!xess.CreateD3D12(a_device, GetImmediateContext())) {
+		if (!XeSS.device) {
+			if (!XeSS.CreateD3D12(a_device, GetImmediateContext())) {
 				F4R_Upscaling::g_logger->LogError("EnsureUpscalerResources: D3D12 interop failed");
 				F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", "D3D12 interop unavailable");
 				return false;
@@ -198,15 +198,15 @@ namespace F4R_Upscaling
 		if (!outputTexture_) {
 			DXGI_FORMAT uavFormat = ToUnormFormat(a_config.chainTypedFormat);
 			outputTexture_ = std::make_unique<SharedTexture2D>();
-			if (!xess.CreateSharedTexture(outputTexture_.get(), a_config.chainWidth, a_config.chainHeight, a_config.chainFormat, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS, a_config.chainTypedFormat, uavFormat)) {
+			if (!XeSS.CreateSharedTexture(outputTexture_.get(), a_config.chainWidth, a_config.chainHeight, a_config.chainFormat, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS, a_config.chainTypedFormat, uavFormat)) {
 				F4R_Upscaling::g_logger->LogError("CreateSharedTexture(output) failed");
 				outputTexture_.reset();
 				F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", "shared texture creation failed");
 				return false;
 			}
 		}
-		if (!xess.initialized) {
-			if (!xess.CreateContext(a_config.outputWidth, a_config.outputHeight, a_config.quality)) {
+		if (!XeSS.initialized) {
+			if (!XeSS.CreateContext(a_config.outputWidth, a_config.outputHeight, a_config.quality)) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS disabled: {} fallback to Native", "context creation failed");
 				return false;
 			}

@@ -15,23 +15,23 @@ namespace F4R_Upscaling
 {
 	struct XeSS
 	{
-		using PFun_xessD3D12CreateContext = xess_result_t (*)(ID3D12Device*, xess_context_handle_t*);
-		using PFun_xessD3D12Init = xess_result_t (*)(xess_context_handle_t, const xess_d3d12_init_params_t*);
-		using PFun_xessD3D12Execute = xess_result_t (*)(xess_context_handle_t, ID3D12GraphicsCommandList*, const xess_d3d12_execute_params_t*);
-		using PFun_xessDestroyContext = xess_result_t (*)(xess_context_handle_t);
-		using PFun_xessSetJitterScale = xess_result_t (*)(xess_context_handle_t, float, float);
-		using PFun_xessSetVelocityScale = xess_result_t (*)(xess_context_handle_t, float, float);
-		using PFun_xessIsOptimalDriver = xess_result_t (*)(xess_context_handle_t);
+		using PFun_XeSSD3D12CreateContext = xess_result_t (*)(ID3D12Device*, xess_context_handle_t*);
+		using PFun_XeSSD3D12Init = xess_result_t (*)(xess_context_handle_t, const xess_d3d12_init_params_t*);
+		using PFun_XeSSD3D12Execute = xess_result_t (*)(xess_context_handle_t, ID3D12GraphicsCommandList*, const xess_d3d12_execute_params_t*);
+		using PFun_XeSSDestroyContext = xess_result_t (*)(xess_context_handle_t);
+		using PFun_XeSSSetJitterScale = xess_result_t (*)(xess_context_handle_t, float, float);
+		using PFun_XeSSSetVelocityScale = xess_result_t (*)(xess_context_handle_t, float, float);
+		using PFun_XeSSIsOptimalDriver = xess_result_t (*)(xess_context_handle_t);
 
 		Platform::Library module;
 
-		PFun_xessD3D12CreateContext xessD3D12CreateContext = nullptr;
-		PFun_xessD3D12Init xessD3D12Init = nullptr;
-		PFun_xessD3D12Execute xessD3D12Execute = nullptr;
-		PFun_xessDestroyContext xessDestroyContext = nullptr;
-		PFun_xessSetJitterScale xessSetJitterScale = nullptr;
-		PFun_xessSetVelocityScale xessSetVelocityScale = nullptr;
-		PFun_xessIsOptimalDriver xessIsOptimalDriver = nullptr;
+		PFun_XeSSD3D12CreateContext XeSSD3D12CreateContext = nullptr;
+		PFun_XeSSD3D12Init XeSSD3D12Init = nullptr;
+		PFun_XeSSD3D12Execute XeSSD3D12Execute = nullptr;
+		PFun_XeSSDestroyContext XeSSDestroyContext = nullptr;
+		PFun_XeSSSetJitterScale XeSSSetJitterScale = nullptr;
+		PFun_XeSSSetVelocityScale XeSSSetVelocityScale = nullptr;
+		PFun_XeSSIsOptimalDriver XeSSIsOptimalDriver = nullptr;
 
 		xess_context_handle_t context = nullptr;
 

@@ -6,8 +6,6 @@
 
 namespace
 {
-	using namespace RE;
-	using namespace RE::BSGraphics;
 	using namespace F4R_Upscaling;
 	using HBAO_RenderFunc = void(void*);
 	HBAO_RenderFunc* g_originalHBAO_Render = nullptr;
@@ -40,6 +38,28 @@ namespace
 		a_live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(a_backup.srView);
 		a_live.copySRView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(a_backup.copySRView);
 		a_live.uaView = reinterpret_cast<REX::W32::ID3D11UnorderedAccessView*>(a_backup.uaView);
+	}
+
+	[[nodiscard]] bool ResolveHBAOProxySlots(Upscaling::HBAOProxySlots& a_out)
+	{
+		auto* manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
+		if (!manager || !rendererData) {
+			return false;
+		}
+		std::array<std::uint32_t, Upscaling::kHBAOProxyTargetCount> slots{};
+		for (std::size_t i = 0; i < slots.size(); i++) {
+			slots[i] = manager->GetRenderTargetPlatformID(Upscaling::kHBAOProxyTargets[i]);
+			if (slots[i] >= rendererData->renderTargets.size()) {
+				return false;
+			}
+		}
+		if (slots[0] == slots[1]) {
+			return false;
+		}
+		a_out.GBufferNormal = slots[0];
+		a_out.SSAOFinal = slots[1];
+		return true;
 	}
 
 	using SSLR_SetCurrentRenderTargetFunc = void(RE::BSGraphics::RenderTargetManager*, std::int32_t, std::int32_t, RE::BSGraphics::SetRenderTargetMode);
@@ -89,14 +109,14 @@ namespace F4R_Upscaling
 		if (IsFullExtentScale(GetDynamicWidthRatio(rtMgr)) && IsFullExtentScale(GetDynamicHeightRatio(rtMgr))) {
 			return false;
 		}
-		if (hbaoActive) {
+		if (HBAOActive) {
 			return false;
 		}
 		if (scaledTargetsOverridden) {
 			return false;
 		}
 		RefreshHBAOCache();
-		if (!hbaoCacheValid) {
+		if (!HBAOCacheValid) {
 			return false;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
@@ -104,8 +124,7 @@ namespace F4R_Upscaling
 		if (!rendererData || !ctx) {
 			return false;
 		}
-		for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-			std::uint32_t idx = detail::kScaledTargets[k];
+		for (std::uint32_t idx : HBAOCachedSlots.Targets()) {
 			if (idx >= rendererData->renderTargets.size()) {
 				continue;
 			}
@@ -115,80 +134,81 @@ namespace F4R_Upscaling
 			}
 			D3D11_TEXTURE2D_DESC liveDesc{};
 			liveTex->GetDesc(&liveDesc);
-			const auto& fullDesc = hbaoFullDesc[idx];
+			const auto& fullDesc = HBAOFullDesc[idx];
 			if (liveDesc.Width != fullDesc.Width || liveDesc.Height != fullDesc.Height || liveDesc.Format != fullDesc.Format || liveDesc.SampleDesc.Count != fullDesc.SampleDesc.Count || liveDesc.SampleDesc.Quality != fullDesc.SampleDesc.Quality) {
 				ReleaseHBAOCache();
 				RefreshHBAOCache();
-				if (!hbaoCacheValid) {
+				if (!HBAOCacheValid) {
 					return false;
 				}
 				break;
 			}
 		}
-		for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-			std::uint32_t idx = detail::kScaledTargets[k];
+		HBAOBoundSlots = HBAOCachedSlots;
+		for (std::uint32_t idx : HBAOBoundSlots.Targets()) {
 			if (idx >= rendererData->renderTargets.size()) {
 				continue;
 			}
-			if (!hbaoTargets[idx] || !hbaoTargets[idx]->resource) {
+			if (!HBAOTargets[idx] || !HBAOTargets[idx]->resource) {
 				continue;
 			}
 			auto& live = rendererData->renderTargets[idx];
-			CaptureSlot(hbaoBackedUp[idx], live);
-			live.texture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(hbaoTargets[idx]->resource);
+			CaptureSlot(HBAOBackedUp[idx], live);
+			live.texture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(HBAOTargets[idx]->resource);
 			live.copyTexture = nullptr;
-			live.rtView = reinterpret_cast<REX::W32::ID3D11RenderTargetView*>(hbaoTargets[idx]->rtv);
-			live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(hbaoTargets[idx]->srv);
+			live.rtView = reinterpret_cast<REX::W32::ID3D11RenderTargetView*>(HBAOTargets[idx]->rtv);
+			live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(HBAOTargets[idx]->srv);
 			live.copySRView = nullptr;
-			live.uaView = reinterpret_cast<REX::W32::ID3D11UnorderedAccessView*>(hbaoTargets[idx]->uav);
-			hbaoMapped[idx] = true;
-			if (idx == HBAOPlatformSlot::kGbufferNormal && hbaoBackedUp[idx].texture) {
+			live.uaView = reinterpret_cast<REX::W32::ID3D11UnorderedAccessView*>(HBAOTargets[idx]->uav);
+			HBAOMapped[idx] = true;
+			if (idx == HBAOBoundSlots.GBufferNormal && HBAOBackedUp[idx].texture) {
 				D3D11_TEXTURE2D_DESC lowDesc{};
-				hbaoTargets[idx]->resource->GetDesc(&lowDesc);
-				detail::CopyExtentRegion(ctx, hbaoTargets[idx]->resource, hbaoBackedUp[idx].texture, lowDesc.Width, lowDesc.Height);
+				HBAOTargets[idx]->resource->GetDesc(&lowDesc);
+				detail::CopyExtentRegion(ctx, HBAOTargets[idx]->resource, HBAOBackedUp[idx].texture, lowDesc.Width, lowDesc.Height);
 			}
 		}
 		SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
-			for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-				std::uint32_t idx = detail::kScaledTargets[k];
+			for (std::uint32_t idx : HBAOBoundSlots.Targets()) {
 				if (idx >= rendererData->renderTargets.size()) {
 					continue;
 				}
-				auto* lowSRV = hbaoTargets[idx] ? hbaoTargets[idx]->srv : nullptr;
-				auto* fullSRV = hbaoMapped[idx] ? hbaoBackedUp[idx].srView : nullptr;
+				auto* lowSRV = HBAOTargets[idx] ? HBAOTargets[idx]->srv : nullptr;
+				auto* fullSRV = HBAOMapped[idx] ? HBAOBackedUp[idx].srView : nullptr;
 				if (fullSRV && lowSRV && a_bound == fullSRV) {
 					return lowSRV;
 				}
 			}
 			return nullptr;
 		});
-		hbaoSavedResolution = UnscaledPassState::Capture(&rtMgr, nullptr);
-		ApplyScaledTargetMetadata(hbaoSavedResolution, true);
+		HBAOSavedResolution = UnscaledPassState::Capture(&rtMgr, nullptr);
+		ApplyScaledTargetMetadata(HBAOSavedResolution, true);
 		DropDynamicResolutionToFullExtent(rtMgr);
 		SetDynamicViewportDefault(rtMgr, false);
 		StageExtentDepth();
-		hbaoActive = true;
+		HBAOActive = true;
 		return true;
 	}
 
 	void Upscaling::RestoreHBAOState()
 	{
-		if (!hbaoActive) {
+		if (!HBAOActive) {
 			return;
 		}
-		hbaoActive = false;
+		HBAOActive = false;
 		auto& rtMgr = *RE::BSGraphics::RenderTargetManager::GetSingleton();
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		if (ctx && rendererData) {
 			SwapBoundPSResources(ctx, [&](ID3D11ShaderResourceView* a_bound) -> ID3D11ShaderResourceView* {
-				for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-					std::uint32_t idx = detail::kScaledTargets[k];
+				for (std::uint32_t idx = 0; idx < kScaledTargetSpan; idx++) {
+					if (!HBAOMapped[idx]) {
+						continue;
+					}
 					if (idx >= rendererData->renderTargets.size()) {
 						continue;
 					}
-					auto* lowSRV = (hbaoMapped[idx] && hbaoTargets[idx]) ? hbaoTargets[idx]->srv : nullptr;
-					auto* fullSRV = hbaoMapped[idx] ? hbaoBackedUp[idx].srView : nullptr;
+					auto* lowSRV = HBAOTargets[idx] ? HBAOTargets[idx]->srv : nullptr;
+					auto* fullSRV = HBAOBackedUp[idx].srView;
 					if (lowSRV && fullSRV && a_bound == lowSRV) {
 						return fullSRV;
 					}
@@ -197,35 +217,38 @@ namespace F4R_Upscaling
 			});
 		}
 		if (rendererData) {
-			for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-				std::uint32_t idx = detail::kScaledTargets[k];
-				if (idx < rendererData->renderTargets.size() && hbaoMapped[idx]) {
-					auto& live = rendererData->renderTargets[idx];
-					ApplySlot(hbaoBackedUp[idx], live);
-					hbaoMapped[idx] = false;
+			for (std::uint32_t idx = 0; idx < kScaledTargetSpan; idx++) {
+				if (!HBAOMapped[idx]) {
+					continue;
 				}
-				hbaoBackedUp[idx] = HBAOSlot{};
+				if (idx < rendererData->renderTargets.size()) {
+					auto& live = rendererData->renderTargets[idx];
+					ApplySlot(HBAOBackedUp[idx], live);
+				}
+				HBAOMapped[idx] = false;
+				HBAOBackedUp[idx] = HBAOSlot{};
 			}
 		}
 		RestoreFullRenderTargetMetadata();
 		UnstageExtentDepth();
-		rtMgr.SetDynamicResolutionState(hbaoSavedResolution.widthScale, hbaoSavedResolution.heightScale, hbaoSavedResolution.active);
-		SetDynamicViewportDefault(rtMgr, hbaoSavedResolution.viewportDefault);
+		rtMgr.SetDynamicResolutionState(HBAOSavedResolution.widthScale, HBAOSavedResolution.heightScale, HBAOSavedResolution.active);
+		SetDynamicViewportDefault(rtMgr, HBAOSavedResolution.viewportDefault);
+		HBAOBoundSlots = HBAOProxySlots{};
 	}
 
 	void Upscaling::ExitHBAO()
 	{
-		if (!hbaoActive) {
+		if (!HBAOActive) {
 			return;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 		if (rendererData && ctx) {
-			std::uint32_t idx = HBAOPlatformSlot::kSSAOFinal;
-			if (idx < kScaledTargetSpan && hbaoMapped[idx] && hbaoTargets[idx] && hbaoTargets[idx]->resource && hbaoBackedUp[idx].texture) {
+			std::uint32_t idx = HBAOBoundSlots.SSAOFinal;
+			if (idx < kScaledTargetSpan && HBAOMapped[idx] && HBAOTargets[idx] && HBAOTargets[idx]->resource && HBAOBackedUp[idx].texture) {
 				D3D11_TEXTURE2D_DESC lowDesc{};
-				hbaoTargets[idx]->resource->GetDesc(&lowDesc);
-				detail::CopyExtentRegion(ctx, hbaoBackedUp[idx].texture, hbaoTargets[idx]->resource, lowDesc.Width, lowDesc.Height);
+				HBAOTargets[idx]->resource->GetDesc(&lowDesc);
+				detail::CopyExtentRegion(ctx, HBAOBackedUp[idx].texture, HBAOTargets[idx]->resource, lowDesc.Width, lowDesc.Height);
 			}
 		}
 		RestoreHBAOState();
@@ -245,7 +268,15 @@ namespace F4R_Upscaling
 			ReleaseHBAOCache();
 			return;
 		}
-		if (hbaoCacheValid && widthRatio == hbaoCachedWidthRatio && heightRatio == hbaoCachedHeightRatio) {
+		HBAOProxySlots slots{};
+		if (!ResolveHBAOProxySlots(slots)) {
+			if (ShouldLogOnce("HBAO-slots-unresolved")) {
+				F4R_Upscaling::g_logger->LogWarning("HBAO render targets unresolved: scaled HBAO proxy disabled");
+			}
+			ReleaseHBAOCache();
+			return;
+		}
+		if (HBAOCacheValid && widthRatio == HBAOCachedWidthRatio && heightRatio == HBAOCachedHeightRatio && slots.GBufferNormal == HBAOCachedSlots.GBufferNormal && slots.SSAOFinal == HBAOCachedSlots.SSAOFinal) {
 			return;
 		}
 		ReleaseHBAOCache();
@@ -253,8 +284,7 @@ namespace F4R_Upscaling
 		if (!device) {
 			return;
 		}
-		for (std::uint32_t k = 0; k < detail::kScaledTargetCount; k++) {
-			std::uint32_t idx = detail::kScaledTargets[k];
+		for (std::uint32_t idx : slots.Targets()) {
 			if (idx >= rendererData->renderTargets.size()) {
 				continue;
 			}
@@ -280,7 +310,7 @@ namespace F4R_Upscaling
 			lowDesc.Width = lowWidth;
 			lowDesc.Height = lowHeight;
 			auto& live = rendererData->renderTargets[idx];
-			const std::string tag = std::format("hbaoTarget {}", idx);
+			const std::string tag = std::format("HBAO target {}", idx);
 			if (!detail::CreateScaledProxyTexture(device, lowDesc,
 					reinterpret_cast<ID3D11RenderTargetView*>(live.rtView),
 					reinterpret_cast<ID3D11ShaderResourceView*>(live.srView),
@@ -294,26 +324,27 @@ namespace F4R_Upscaling
 				ReleaseHBAOCache();
 				return;
 			}
-			hbaoFullDesc[idx] = liveDesc;
-			hbaoTargets[idx] = std::move(slot);
+			HBAOFullDesc[idx] = liveDesc;
+			HBAOTargets[idx] = std::move(slot);
 		}
-		hbaoCachedWidthRatio = widthRatio;
-		hbaoCachedHeightRatio = heightRatio;
-		hbaoCacheValid = true;
+		HBAOCachedWidthRatio = widthRatio;
+		HBAOCachedHeightRatio = heightRatio;
+		HBAOCachedSlots = slots;
+		HBAOCacheValid = true;
 	}
 
 	void Upscaling::ReleaseHBAOCache()
 	{
 		RestoreHBAOState();
 		for (std::uint32_t i = 0; i < kScaledTargetSpan; i++) {
-			hbaoTargets[i].reset();
-			hbaoBackedUp[i] = HBAOSlot{};
-			hbaoMapped[i] = false;
-			hbaoFullDesc[i] = D3D11_TEXTURE2D_DESC{};
+			HBAOTargets[i].reset();
+			HBAOBackedUp[i] = HBAOSlot{};
+			HBAOMapped[i] = false;
+			HBAOFullDesc[i] = D3D11_TEXTURE2D_DESC{};
 		}
-		hbaoCacheValid = false;
-		hbaoCachedWidthRatio = 0.0f;
-		hbaoCachedHeightRatio = 0.0f;
+		HBAOCacheValid = false;
+		HBAOCachedWidthRatio = 0.0f;
+		HBAOCachedHeightRatio = 0.0f;
 	}
 
 	void InstallHBAORenderHook()
@@ -325,7 +356,7 @@ namespace F4R_Upscaling
 
 	void Upscaling::AcquirePooledSSLRProxy()
 	{
-		if (!sslrPassOpen || pooledProxyActive) {
+		if (!SSLRPassOpen || pooledProxyActive) {
 			return;
 		}
 
@@ -393,12 +424,12 @@ namespace F4R_Upscaling
 		pooledProxyActive = false;
 
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
-		const std::uint32_t sslrBlurHSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kSSRBlurred0);
+		const std::uint32_t SSLRBlurHSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kSSRBlurred0);
 
-		const bool slotReused = rendererData && sslrBlurHSlot != pooledProxySlot;
+		const bool slotReused = rendererData && SSLRBlurHSlot != pooledProxySlot;
 		if (slotReused) {
 			F4R_Upscaling::g_logger->LogWarning("SSLR pooled slot moved while it was held: slot={} now={}",
-				pooledProxySlot, sslrBlurHSlot);
+				pooledProxySlot, SSLRBlurHSlot);
 		}
 
 		if (rendererData && pooledProxySlot < rendererData->renderTargets.size() && rendererData->renderTargets[pooledProxySlot].texture == reinterpret_cast<REX::W32::ID3D11Texture2D*>(pooledProxyTexture->resource)) {
@@ -417,22 +448,22 @@ namespace F4R_Upscaling
 
 	void Upscaling::BeginSSLRPass()
 	{
-		if (sslrPassOpen) {
+		if (SSLRPassOpen) {
 			return;
 		}
-		if (!OpenExtentPhase(ExtentPhase::Sslr, kProxySSLRCopyIn, false)) {
+		if (!OpenExtentPhase(ExtentPhase::SSLR, kProxySSLRCopyIn, false)) {
 			return;
 		}
-		sslrPassOpen = true;
+		SSLRPassOpen = true;
 		PushUnitScreenTriangle();
 	}
 
 	void Upscaling::EndSSLRPass()
 	{
-		if (!sslrPassOpen) {
+		if (!SSLRPassOpen) {
 			return;
 		}
-		sslrPassOpen = false;
+		SSLRPassOpen = false;
 		PopUnitScreenTriangle();
 		CloseExtentPhase(kProxySSLRCopyOut);
 	}

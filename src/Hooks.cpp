@@ -8,52 +8,10 @@
 
 #include "REL/Hooks/Vft.hpp"
 
-namespace F4R_Upscaling
-{
-	void Upscaling::InstallHooks()
-	{
-		InstallTAAOffWhileUpscHook();
-
-		InstallPreRenderUpdateUpscStateHook();
-
-		InstallPostRenderFinishSeamBeforeUIHook();
-
-		InstallSamplerStateOverrideMipBiasHook();
-
-		InstallSamplerStateRestoreMipBiasHook();
-
-		InstallRenderEffectRangeHook();
-
-		InstallDeferredCompositeRenderPassHook();
-
-		InstallDeferredCompositeFogPassHook();
-
-		InstallDeferredCompositeEndHook();
-
-		InstallLoadingResetDynamicResolutionHook();
-
-		InstallImageSpaceRestoreDynamicResolutionHook();
-
-		InstallLensFlareDepthOverrideHook();
-
-		InstallHBAORenderHook();
-
-		InstallSSLRSetRayStartHook();
-
-		InstallSSRLAcquireBlurHHook();
-
-		InstallSSRLReleaseBlurHHook();
-
-		InstallPipboyMenuRenderHook();
-
-		InstallDrawWorldBeginHooks();
-	}
-}
-
 namespace
 {
-	using namespace RE;
-	using namespace RE::BSGraphics;
+	using RE::ImageSpaceEffectTemporalAA;
+	using RE::BSGraphics::RenderTargetManager;
 	using namespace F4R_Upscaling;
 
 	using TAA_OffWhileUpscFunc = bool(ImageSpaceEffectTemporalAA*);
@@ -67,7 +25,7 @@ namespace
 	void Hook_LensFlare_Render(RE::NiCamera* a_camera)
 	{
 		auto& up = Upscaling::GetSingleton();
-		const bool proxyPassOpen = up.scaledTargetsOverridden || up.sslrPassOpen || up.compositePassOpen;
+		const bool proxyPassOpen = up.scaledTargetsOverridden || up.SSLRPassOpen || up.compositePassOpen;
 		const bool staged = up.upsclEnabled && IsScaledScale(up.currentScale) && !proxyPassOpen && up.StageExtentDepth();
 		g_originalLensFlare_Render(a_camera);
 		if (staged) {
@@ -104,7 +62,7 @@ namespace
 			up.RunSeamForRange();
 		}
 		g_originalRenderEffectRange(a_this, a_p2, a_p3, a_p4, a_p5);
-		up.ReinstateVatsMask();
+		up.ReinstateVATSMask();
 	}
 
 	using Loading_ResetDynamicResolutionFunc = void();
@@ -131,12 +89,12 @@ namespace
 	{
 		auto& up = Upscaling::GetSingleton();
 
-		up.ReinstateVatsMask();
+		up.ReinstateVATSMask();
 
 		if (up.scaledTargetsOverridden) {
 			up.CancelExtentPhase();
 		}
-		if (up.hbaoActive) {
+		if (up.HBAOActive) {
 			up.ExitHBAO();
 		}
 
@@ -368,5 +326,44 @@ namespace F4R_Upscaling
 				"DrawWorldBegin_UpdateTemporalData: call site 0x{:X} does not target the expected function; skipping",
 				temporalCall);
 		}
+	}
+
+	void Upscaling::InstallHooks()
+	{
+		InstallTAAOffWhileUpscHook();
+
+		InstallPreRenderUpdateUpscStateHook();
+
+		InstallPostRenderFinishSeamBeforeUIHook();
+
+		InstallSamplerStateOverrideMipBiasHook();
+
+		InstallSamplerStateRestoreMipBiasHook();
+
+		InstallRenderEffectRangeHook();
+
+		InstallDeferredCompositeRenderPassHook();
+
+		InstallDeferredCompositeFogPassHook();
+
+		InstallDeferredCompositeEndHook();
+
+		InstallLoadingResetDynamicResolutionHook();
+
+		InstallImageSpaceRestoreDynamicResolutionHook();
+
+		InstallLensFlareDepthOverrideHook();
+
+		InstallHBAORenderHook();
+
+		InstallSSLRSetRayStartHook();
+
+		InstallSSRLAcquireBlurHHook();
+
+		InstallSSRLReleaseBlurHHook();
+
+		InstallPipboyMenuRenderHook();
+
+		InstallDrawWorldBeginHooks();
 	}
 }

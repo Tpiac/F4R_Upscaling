@@ -212,12 +212,6 @@ namespace F4R_Upscaling
 			REL::Relocation{ REL::Id<>{ id } }.GetAddress());
 	}
 
-	namespace HBAOPlatformSlot
-	{
-		inline constexpr std::uint32_t kGbufferNormal = 20;
-		inline constexpr std::uint32_t kSSAOFinal = 25;
-	}
-
 	enum class Method : std::int32_t
 	{
 		Off = 0,
@@ -266,7 +260,7 @@ namespace F4R_Upscaling
 		bool reflexUseFPSLimit = false;
 		float reflexFPSLimit = 60.0f;
 
-		DLSSPresetChoice dlssPreset = DLSSPresetChoice::K;
+		DLSSPresetChoice DLSSPreset = DLSSPresetChoice::K;
 	};
 
 	struct Texture2D

@@ -8,12 +8,6 @@ namespace F4R_Upscaling
 {
 	namespace detail
 	{
-		inline constexpr std::uint32_t kScaledTargetCount = 2;
-
-		inline constexpr std::array<std::uint32_t, kScaledTargetCount> kScaledTargets = {
-			HBAOPlatformSlot::kGbufferNormal, HBAOPlatformSlot::kSSAOFinal
-		};
-
 		struct DepthLinearizeConstants
 		{
 			std::uint32_t screenExtentX;

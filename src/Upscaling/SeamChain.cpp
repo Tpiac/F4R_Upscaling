@@ -19,7 +19,7 @@ namespace F4R_Upscaling
 			return;
 		}
 
-		vatsMaskWritten = false;
+		VATSMaskWritten = false;
 
 		ChainTargetSlots slots{};
 		if (!ResolveChainTargetSlots(*rendererData, slots)) {
@@ -68,7 +68,7 @@ namespace F4R_Upscaling
 
 		WriteAboveWaterStencil(depthTarget);
 
-		ResolveMotionAndMasks(a_width, a_height, motionTarget, materialTarget, slots.vats);
+		ResolveMotionAndMasks(a_width, a_height, motionTarget, materialTarget, slots.VATS);
 
 		ID3D11ShaderResourceView* nullSRVs[3] = {};
 		ctx->PSSetShaderResources(0, 3, nullSRVs);
@@ -131,16 +131,16 @@ namespace F4R_Upscaling
 	void Upscaling::ResolveMotionAndMasks(std::uint32_t a_width, std::uint32_t a_height,
 		RE::BSGraphics::RenderTarget& a_motionTarget,
 		RE::BSGraphics::RenderTarget& a_materialTarget,
-		std::uint32_t a_vatsSlot)
+		std::uint32_t a_VATSSlot)
 	{
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		auto* ctx = GetImmediateContext();
 
-		const auto vatsIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_VATS_TARGET);
+		const auto VATSIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_VATS_TARGET);
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		auto* vatsEffect = imageSpaceManager && imageSpaceManager->effectList.size() > vatsIndex ? imageSpaceManager->effectList[vatsIndex] : nullptr;
-		auto* vatsSourceSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[a_vatsSlot].srView);
-		const bool vats = vatsEffect && vatsEffect->IsActive() && vatsSourceSRV && vatsMaskTarget && vatsMaskTarget->rtv;
+		auto* VATSEffect = imageSpaceManager && imageSpaceManager->effectList.size() > VATSIndex ? imageSpaceManager->effectList[VATSIndex] : nullptr;
+		auto* VATSSourceSRV = reinterpret_cast<ID3D11ShaderResourceView*>(rendererData->renderTargets[a_VATSSlot].srView);
+		const bool VATS = VATSEffect && VATSEffect->IsActive() && VATSSourceSRV && VATSMaskTarget && VATSMaskTarget->rtv;
 
 		const bool copiesAvailable = chainMotionCopy && chainMotionCopy->srv && chainMaterialCopy && chainMaterialCopy->srv;
 		const bool targetsAvailable = a_motionTarget.texture && a_motionTarget.rtView && a_materialTarget.texture && a_materialTarget.rtView;
@@ -153,7 +153,7 @@ namespace F4R_Upscaling
 			ID3D11RenderTargetView* rtvs[3] = {
 				reinterpret_cast<ID3D11RenderTargetView*>(a_motionTarget.rtView),
 				reinterpret_cast<ID3D11RenderTargetView*>(a_materialTarget.rtView),
-				vats ? vatsMaskTarget->rtv : nullptr
+				VATS ? VATSMaskTarget->rtv : nullptr
 			};
 			ctx->OMSetRenderTargets(3, rtvs, nullptr);
 			ctx->OMSetDepthStencilState(nullptr, 0);
@@ -161,14 +161,14 @@ namespace F4R_Upscaling
 			ID3D11ShaderResourceView* srvs[3] = {
 				chainMotionCopy->srv,
 				chainMaterialCopy->srv,
-				vats ? vatsSourceSRV : chainMaterialCopy->srv
+				VATS ? VATSSourceSRV : chainMaterialCopy->srv
 			};
 			ctx->PSSetConstantBuffers(0, 1, &seamNearestCB);
 			ctx->PSSetShaderResources(0, 3, srvs);
 			ctx->PSSetShader(chainTargetsShader, nullptr, 0);
 			ctx->Draw(3, 0);
 
-			vatsMaskWritten = vats;
+			VATSMaskWritten = VATS;
 		}
 		else {
 			if (ShouldLogOnce("seam-mask-pass-skipped")) {

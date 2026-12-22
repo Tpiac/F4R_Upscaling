@@ -24,11 +24,11 @@ namespace F4R_Upscaling
 		if (settings.method != Method::DLSS && settings.method != Method::XeSS) {
 			return;
 		}
-		if (!rcasCB) {
-			rcasCB = detail::CreateConstantBuffer(a_device, "rcasCB", sizeof(detail::RCASConstants));
+		if (!RCASCB) {
+			RCASCB = detail::CreateConstantBuffer(a_device, "RCASCB", sizeof(detail::RCASConstants));
 		}
-		if (!rcasShader) {
-			rcasShader = detail::CreateComputeShaderFromBytecode(kRCAS, kRCASSize, a_device);
+		if (!RCASShader) {
+			RCASShader = detail::CreateComputeShaderFromBytecode(kRCAS, kRCASSize, a_device);
 		}
 		if (!seamSharpenTexture) {
 			seamSharpenTexture = detail::CreateSharpenTexture(a_device, a_width, a_height, a_textureFormat, a_srvFormat);
@@ -40,8 +40,8 @@ namespace F4R_Upscaling
 		if (!a_device) {
 			return;
 		}
-		if (!mvFixShader) {
-			mvFixShader = detail::CreateComputeShaderFromBytecode(kMVFix, kMVFixSize, a_device);
+		if (!MVFixShader) {
+			MVFixShader = detail::CreateComputeShaderFromBytecode(kMVFix, kMVFixSize, a_device);
 		}
 	}
 
@@ -121,18 +121,18 @@ namespace F4R_Upscaling
 			activeProvider.reset();
 #if F4R_HAS_XESS
 			{
-				auto& xess = XeSS::GetSingleton();
-				xess.disabled = false;
+				auto& XeSS = F4R_Upscaling::XeSS::GetSingleton();
+				XeSS.disabled = false;
 				if (outputChanged) {
-					xess.DestroyContext();
+					XeSS.DestroyContext();
 				}
 			}
 #endif
 			ReleaseHeldChainTriangle();
 			ReleaseSeamResources();
-			SafeRelease(rcasCB);
-			SafeRelease(mvFixShader);
-			SafeRelease(rcasShader);
+			SafeRelease(RCASCB);
+			SafeRelease(MVFixShader);
+			SafeRelease(RCASShader);
 			SafeRelease(fullExtentDepthShader);
 			SafeRelease(linearDepthShader);
 			SafeRelease(linearDepthCB);
@@ -143,9 +143,9 @@ namespace F4R_Upscaling
 
 		QualityMode effectiveQuality = settings.qualityMode;
 #if F4R_HAS_XESS
-		auto& xess = XeSS::GetSingleton();
+		auto& XeSS = F4R_Upscaling::XeSS::GetSingleton();
 		if (method == Method::XeSS) {
-			if (xess.disabled) {
+			if (XeSS.disabled) {
 				return;
 			}
 			if (g_enbLoaded && effectiveQuality != QualityMode::Native) {
@@ -199,9 +199,9 @@ namespace F4R_Upscaling
 #if F4R_HAS_XESS
 		if (method == Method::XeSS && !ensured) {
 			auto& rtMgrFb = *RE::BSGraphics::RenderTargetManager::GetSingleton();
-			xess.disabled = true;
-			xess.DestroyContext();
-			xess.TeardownD3D12();
+			XeSS.disabled = true;
+			XeSS.DestroyContext();
+			XeSS.TeardownD3D12();
 			activeProvider.reset();
 			upsclEnabled = false;
 			currentScale = 1.0f;

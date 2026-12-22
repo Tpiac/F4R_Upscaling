@@ -4,8 +4,6 @@
 
 namespace
 {
-	using namespace RE;
-	using namespace RE::BSGraphics;
 	using namespace F4R_Upscaling;
 	using Hook_DeferredCompositeFunc = void(void*, std::uint32_t, bool);
 	Hook_DeferredCompositeFunc* g_originalDeferredCompositeRenderPass = nullptr;

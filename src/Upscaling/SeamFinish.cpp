@@ -36,41 +36,41 @@ namespace F4R_Upscaling
 		chainTriangleAtUnit = false;
 	}
 
-	void Upscaling::OverrideVatsMask()
+	void Upscaling::OverrideVATSMask()
 	{
-		if (!vatsMaskWritten || vatsMaskOverridden || !vatsMaskTarget || !vatsMaskTarget->resource || !vatsMaskTarget->srv || !vatsMaskTarget->rtv) {
+		if (!VATSMaskWritten || VATSMaskOverridden || !VATSMaskTarget || !VATSMaskTarget->resource || !VATSMaskTarget->srv || !VATSMaskTarget->rtv) {
 			return;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		if (!rendererData) {
 			return;
 		}
-		const std::uint32_t vatsSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
-		if (vatsSlot >= rendererData->renderTargets.size()) {
+		const std::uint32_t VATSSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
+		if (VATSSlot >= rendererData->renderTargets.size()) {
 			return;
 		}
-		vatsMaskOriginal = rendererData->renderTargets[vatsSlot];
-		auto& live = rendererData->renderTargets[vatsSlot];
-		live.texture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(vatsMaskTarget->resource);
-		live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(vatsMaskTarget->srv);
-		live.rtView = reinterpret_cast<REX::W32::ID3D11RenderTargetView*>(vatsMaskTarget->rtv);
-		vatsMaskOverridden = true;
+		VATSMaskOriginal = rendererData->renderTargets[VATSSlot];
+		auto& live = rendererData->renderTargets[VATSSlot];
+		live.texture = reinterpret_cast<REX::W32::ID3D11Texture2D*>(VATSMaskTarget->resource);
+		live.srView = reinterpret_cast<REX::W32::ID3D11ShaderResourceView*>(VATSMaskTarget->srv);
+		live.rtView = reinterpret_cast<REX::W32::ID3D11RenderTargetView*>(VATSMaskTarget->rtv);
+		VATSMaskOverridden = true;
 	}
 
-	void Upscaling::ReinstateVatsMask()
+	void Upscaling::ReinstateVATSMask()
 	{
-		if (!vatsMaskOverridden) {
+		if (!VATSMaskOverridden) {
 			return;
 		}
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		if (rendererData) {
-			const std::uint32_t vatsSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
-			if (vatsSlot < rendererData->renderTargets.size()) {
-				rendererData->renderTargets[vatsSlot] = vatsMaskOriginal;
+			const std::uint32_t VATSSlot = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
+			if (VATSSlot < rendererData->renderTargets.size()) {
+				rendererData->renderTargets[VATSSlot] = VATSMaskOriginal;
 			}
 		}
-		vatsMaskOriginal = {};
-		vatsMaskOverridden = false;
+		VATSMaskOriginal = {};
+		VATSMaskOverridden = false;
 	}
 
 	void Upscaling::FinishSeamBeforeUI()
@@ -104,11 +104,11 @@ namespace F4R_Upscaling
 		chainRefractionCopy.reset();
 		chainMotionCopy.reset();
 		chainMaterialCopy.reset();
-		vatsMaskTarget.reset();
+		VATSMaskTarget.reset();
 		SafeRelease(chainStencilSRV);
 		SafeRelease(seamPrepareShader);
 		SafeRelease(seamPrepareCB);
-		SafeRelease(seamMvFixCB);
+		SafeRelease(seamMVFixCB);
 		SafeRelease(seamViewDepthCB);
 		SafeRelease(fullscreenTriangleVS);
 		SafeRelease(depthRefractionShader);
@@ -123,9 +123,9 @@ namespace F4R_Upscaling
 		SafeRelease(seamBlend);
 		SafeRelease(seamDepthWriteState);
 		SafeRelease(seamStencilWriteState);
-		vatsMaskOriginal = {};
-		vatsMaskOverridden = false;
-		vatsMaskWritten = false;
+		VATSMaskOriginal = {};
+		VATSMaskOverridden = false;
+		VATSMaskWritten = false;
 		providerOutputLatched = false;
 	}
 }

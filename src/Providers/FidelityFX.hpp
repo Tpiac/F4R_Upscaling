@@ -10,8 +10,8 @@ namespace F4R_Upscaling
 {
 	struct FidelityFX
 	{
-		FfxFsr3Context fsrContext{};
-		std::vector<std::byte> fsrScratchBuffer;
+		FfxFsr3Context FSRContext{};
+		std::vector<std::byte> FSRScratchBuffer;
 		FfxInterface backendInterface{};
 
 		FidelityFX() = default;

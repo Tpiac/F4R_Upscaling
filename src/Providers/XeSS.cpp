@@ -92,15 +92,15 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		xessD3D12CreateContext = module.Resolve<PFun_xessD3D12CreateContext>("xessD3D12CreateContext");
-		xessD3D12Init = module.Resolve<PFun_xessD3D12Init>("xessD3D12Init");
-		xessD3D12Execute = module.Resolve<PFun_xessD3D12Execute>("xessD3D12Execute");
-		xessDestroyContext = module.Resolve<PFun_xessDestroyContext>("xessDestroyContext");
-		xessSetJitterScale = module.Resolve<PFun_xessSetJitterScale>("xessSetJitterScale");
-		xessSetVelocityScale = module.Resolve<PFun_xessSetVelocityScale>("xessSetVelocityScale");
-		xessIsOptimalDriver = module.Resolve<PFun_xessIsOptimalDriver>("xessIsOptimalDriver");
+		XeSSD3D12CreateContext = module.Resolve<PFun_XeSSD3D12CreateContext>("xessD3D12CreateContext");
+		XeSSD3D12Init = module.Resolve<PFun_XeSSD3D12Init>("xessD3D12Init");
+		XeSSD3D12Execute = module.Resolve<PFun_XeSSD3D12Execute>("xessD3D12Execute");
+		XeSSDestroyContext = module.Resolve<PFun_XeSSDestroyContext>("xessDestroyContext");
+		XeSSSetJitterScale = module.Resolve<PFun_XeSSSetJitterScale>("xessSetJitterScale");
+		XeSSSetVelocityScale = module.Resolve<PFun_XeSSSetVelocityScale>("xessSetVelocityScale");
+		XeSSIsOptimalDriver = module.Resolve<PFun_XeSSIsOptimalDriver>("xessIsOptimalDriver");
 
-		if (!xessD3D12CreateContext || !xessD3D12Init || !xessD3D12Execute || !xessDestroyContext) {
+		if (!XeSSD3D12CreateContext || !XeSSD3D12Init || !XeSSD3D12Execute || !XeSSDestroyContext) {
 			F4R_Upscaling::g_logger->LogCritical("XeSS: failed to resolve exports");
 			module.Unload();
 			failed = true;
@@ -208,14 +208,14 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		xess_result_t r = xessD3D12CreateContext(device, &context);
+		xess_result_t r = XeSSD3D12CreateContext(device, &context);
 		if (r != XESS_RESULT_SUCCESS) {
 			F4R_Upscaling::g_logger->LogError("xessD3D12CreateContext failed ({})", XeSSResultToString(r));
 			context = nullptr;
 			return false;
 		}
 
-		if (xessIsOptimalDriver && xessIsOptimalDriver(context) == XESS_RESULT_WARNING_OLD_DRIVER) {
+		if (XeSSIsOptimalDriver && XeSSIsOptimalDriver(context) == XESS_RESULT_WARNING_OLD_DRIVER) {
 			F4R_Upscaling::g_logger->LogWarning("Old driver detected: XeSS quality may degrade");
 		}
 
@@ -240,16 +240,16 @@ namespace F4R_Upscaling
 		params.pTempTextureHeap = nullptr;
 		params.pPipelineLibrary = nullptr;
 
-		r = xessD3D12Init(context, &params);
+		r = XeSSD3D12Init(context, &params);
 		if (r != XESS_RESULT_SUCCESS) {
 			F4R_Upscaling::g_logger->LogError("xessD3D12Init failed ({})", XeSSResultToString(r));
-			xessDestroyContext(context);
+			XeSSDestroyContext(context);
 			context = nullptr;
 			return false;
 		}
 
-		if (xessSetJitterScale) {
-			xessSetJitterScale(context, 1.0f, 1.0f);
+		if (XeSSSetJitterScale) {
+			XeSSSetJitterScale(context, 1.0f, 1.0f);
 		}
 
 		F4R_Upscaling::g_logger->LogInformation("XeSS: feature ready");
@@ -271,7 +271,7 @@ namespace F4R_Upscaling
 			}
 		}
 
-		xessDestroyContext(context);
+		XeSSDestroyContext(context);
 		context = nullptr;
 		initialized = false;
 		velocityScaleX = 0.0f;
@@ -370,7 +370,7 @@ namespace F4R_Upscaling
 		if (!commandAllocators[0] || !commandAllocators[1] || !commandLists[0] || !commandLists[1]) {
 			return false;
 		}
-		if (!xessD3D12Execute) {
+		if (!XeSSD3D12Execute) {
 			return false;
 		}
 
@@ -381,11 +381,11 @@ namespace F4R_Upscaling
 			return false;
 		}
 
-		if (xessSetVelocityScale) {
+		if (XeSSSetVelocityScale) {
 			float wantX = static_cast<float>(a_width);
 			float wantY = static_cast<float>(a_height);
 			if (wantX != velocityScaleX || wantY != velocityScaleY) {
-				xessSetVelocityScale(context, wantX, wantY);
+				XeSSSetVelocityScale(context, wantX, wantY);
 				velocityScaleX = wantX;
 				velocityScaleY = wantY;
 			}
@@ -431,9 +431,9 @@ namespace F4R_Upscaling
 		exec.pDescriptorHeap = nullptr;
 		exec.descriptorHeapOffset = 0;
 
-		const xess_result_t result = xessD3D12Execute(context, list, &exec);
+		const xess_result_t result = XeSSD3D12Execute(context, list, &exec);
 		if (result != XESS_RESULT_SUCCESS) {
-			if (ShouldLogOnce("xess-execute-failed")) {
+			if (ShouldLogOnce("XeSS-execute-failed")) {
 				F4R_Upscaling::g_logger->LogError("xessD3D12Execute failed ({})", XeSSResultToString(result));
 			}
 		}
@@ -472,7 +472,7 @@ namespace F4R_Upscaling
 
 		IDXGIResource1* dxgiResource = nullptr;
 		if (FAILED(a_source->QueryInterface(IID_PPV_ARGS(&dxgiResource))) || !dxgiResource) {
-			if (ShouldLogOnce("xess-shared-input-not-dxgi")) {
+			if (ShouldLogOnce("XeSS-shared-input-not-dxgi")) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS: shared input is not a DXGI resource");
 			}
 			return nullptr;
@@ -482,7 +482,7 @@ namespace F4R_Upscaling
 		HRESULT hr = dxgiResource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &sharedHandle);
 		dxgiResource->Release();
 		if (FAILED(hr)) {
-			if (ShouldLogOnce("xess-create-shared-handle-failed")) {
+			if (ShouldLogOnce("XeSS-create-shared-handle-failed")) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS: CreateSharedHandle(input) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			}
 			return nullptr;
@@ -491,7 +491,7 @@ namespace F4R_Upscaling
 		hr = device->OpenSharedHandle(sharedHandle, IID_PPV_ARGS(&input.resource12));
 		Platform::CloseNativeHandle(sharedHandle);
 		if (FAILED(hr) || !input.resource12) {
-			if (ShouldLogOnce("xess-open-shared-handle-failed")) {
+			if (ShouldLogOnce("XeSS-open-shared-handle-failed")) {
 				F4R_Upscaling::g_logger->LogWarning("XeSS: OpenSharedHandle(input) failed hr=0x{:x}", static_cast<std::uint32_t>(hr));
 			}
 			input.resource12 = nullptr;

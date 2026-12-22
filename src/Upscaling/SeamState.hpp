@@ -10,7 +10,7 @@ namespace F4R_Upscaling
 		std::uint32_t refraction = 0;
 		std::uint32_t motion = 0;
 		std::uint32_t material = 0;
-		std::uint32_t vats = 0;
+		std::uint32_t VATS = 0;
 	};
 
 	[[nodiscard]] inline bool ResolveChainTargetSlots(RE::BSGraphics::RendererData& a_rendererData, ChainTargetSlots& a_out)
@@ -19,12 +19,12 @@ namespace F4R_Upscaling
 		a_out.refraction = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kRefractionNormals);
 		a_out.motion = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferMotionVectors);
 		a_out.material = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kGBufferAmbient);
-		a_out.vats = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
+		a_out.VATS = ResolveRenderTargetID(RE::BSGraphics::RenderTargetID::kMenuBackground);
 		return a_out.depth < a_rendererData.depthStencilTargets.size() &&
 			   a_out.refraction < a_rendererData.renderTargets.size() &&
 			   a_out.motion < a_rendererData.renderTargets.size() &&
 			   a_out.material < a_rendererData.renderTargets.size() &&
-			   a_out.vats < a_rendererData.renderTargets.size();
+			   a_out.VATS < a_rendererData.renderTargets.size();
 	}
 
 	class SavedPipelineState

@@ -6,7 +6,7 @@ namespace F4R_Upscaling
 {
 	void Upscaling::ReleaseScaledTargets()
 	{
-		sslrPassOpen = false;
+		SSLRPassOpen = false;
 		compositePassOpen = false;
 		UnstageExtentDepth();
 		PopUnitScreenTriangle();

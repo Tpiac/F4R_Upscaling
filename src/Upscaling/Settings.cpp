@@ -27,7 +27,7 @@ namespace F4R_Upscaling
 		constexpr float kMipBiasMax = 0.0f;
 		constexpr float kReflexFPSLimitMin = 20.0f;
 		constexpr float kReflexFPSLimitMax = 240.0f;
-		constexpr std::size_t kFxaaEffectIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SHADER_FXAA);
+		constexpr std::size_t kFXAAEffectIndex = static_cast<std::size_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SHADER_FXAA);
 
 		template <class T>
 		bool AssignIfChanged(T& a_destination, const T& a_source)
@@ -46,8 +46,8 @@ namespace F4R_Upscaling
 			const auto rawMethod = a_config.GetInt("Settings", "iMethod", static_cast<std::int32_t>(a_current.method));
 			parsed.method = (rawMethod >= static_cast<std::int32_t>(Method::Off) && rawMethod <= static_cast<std::int32_t>(Method::XeSS)) ? static_cast<Method>(rawMethod) : a_current.method;
 
-			const auto rawPreset = a_config.GetInt("Settings", "iDLSSPreset", static_cast<std::int32_t>(a_current.dlssPreset));
-			parsed.dlssPreset = (rawPreset >= 0 && rawPreset <= 3) ? static_cast<DLSSPresetChoice>(rawPreset) : a_current.dlssPreset;
+			const auto rawPreset = a_config.GetInt("Settings", "iDLSSPreset", static_cast<std::int32_t>(a_current.DLSSPreset));
+			parsed.DLSSPreset = (rawPreset >= 0 && rawPreset <= 3) ? static_cast<DLSSPresetChoice>(rawPreset) : a_current.DLSSPreset;
 
 			const auto rawQuality = a_config.GetInt("Settings", "iQualityMode", static_cast<std::int32_t>(a_current.qualityMode));
 			parsed.qualityMode = (rawQuality >= 0 && rawQuality <= 3) ? static_cast<QualityMode>(rawQuality) : a_current.qualityMode;
@@ -85,9 +85,9 @@ namespace F4R_Upscaling
 		else {
 			if constexpr (kHasDLSS) {
 				if (settings.method == Method::DLSS) {
-					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} dlssPreset={} sharpness={} reflex={} mipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} DLSSPreset={} sharpness={} reflex={} mipBias={}",
 						methodName, qname,
-						detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)),
+						detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)),
 						settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
 						settings.anisotropicMipBias);
 				}
@@ -139,9 +139,9 @@ namespace F4R_Upscaling
 
 		const Settings parsed = ParseSettings(config, settings);
 
-		bool dlssPresetChanged = false;
+		bool DLSSPresetChanged = false;
 		if constexpr (kHasDLSS) {
-			dlssPresetChanged = AssignIfChanged(settings.dlssPreset, parsed.dlssPreset);
+			DLSSPresetChanged = AssignIfChanged(settings.DLSSPreset, parsed.DLSSPreset);
 		}
 
 		bool switchedToDLSS = false;
@@ -149,13 +149,13 @@ namespace F4R_Upscaling
 		if constexpr (kBackendCount > 1) {
 			const Method requested = parsed.method;
 			if (requested != settings.method) {
-				dlssUnsupportedLogged = false;
+				DLSSUnsupportedLogged = false;
 #if F4R_HAS_DLSS
 				auto& streamline = Streamline::GetSingleton();
 				if (requested == Method::DLSS && streamline.initialized && !streamline.featureDLSS) {
 					settings.method = lastWorkingMethod;
 					F4R_Upscaling::g_logger->LogInformation("Settings updated: method=Unsupported, falling back to {}", detail::MethodName(lastWorkingMethod));
-					dlssUnsupportedLogged = true;
+					DLSSUnsupportedLogged = true;
 					resetHistory = true;
 					nativeFallbackLatched = false;
 				}
@@ -168,8 +168,8 @@ namespace F4R_Upscaling
 					}
 					else if (requested == Method::DLSS) {
 						switchedToDLSS = true;
-						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=DLSS dlssPreset={}",
-							detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)));
+						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=DLSS DLSSPreset={}",
+							detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
 					}
 					else {
 						F4R_Upscaling::g_logger->LogInformation("Settings updated: method={}", detail::MethodName(requested));
@@ -210,11 +210,11 @@ namespace F4R_Upscaling
 		}
 
 		if constexpr (kHasDLSS) {
-			if (dlssPresetChanged &&
+			if (DLSSPresetChanged &&
 				settings.method == Method::DLSS &&
 				!switchedToDLSS) {
-				F4R_Upscaling::g_logger->LogInformation("Settings updated: dlssPreset={}",
-					detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.dlssPreset)));
+				F4R_Upscaling::g_logger->LogInformation("Settings updated: DLSSPreset={}",
+					detail::kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
 			}
 		}
 
@@ -268,13 +268,13 @@ namespace F4R_Upscaling
 	void Upscaling::UpdateGameSettings()
 	{
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		if (imageSpaceManager && imageSpaceManager->effectList.size() > kFxaaEffectIndex && imageSpaceManager->effectList[kFxaaEffectIndex]) {
+		if (imageSpaceManager && imageSpaceManager->effectList.size() > kFXAAEffectIndex && imageSpaceManager->effectList[kFXAAEffectIndex]) {
 			if (upsclEnabled) {
-				if (!fxaaStateSaved) {
-					fxaaOriginalActive = imageSpaceManager->effectList[kFxaaEffectIndex]->isActive;
-					fxaaStateSaved = true;
+				if (!FXAAStateSaved) {
+					FXAAOriginalActive = imageSpaceManager->effectList[kFXAAEffectIndex]->isActive;
+					FXAAStateSaved = true;
 				}
-				imageSpaceManager->effectList[kFxaaEffectIndex]->isActive = false;
+				imageSpaceManager->effectList[kFXAAEffectIndex]->isActive = false;
 			}
 		}
 	}
@@ -305,9 +305,9 @@ namespace F4R_Upscaling
 	void Upscaling::RestoreAASettings()
 	{
 		auto* imageSpaceManager = RE::ImageSpaceManager::GetSingleton();
-		if (fxaaStateSaved && imageSpaceManager && imageSpaceManager->effectList.size() > kFxaaEffectIndex && imageSpaceManager->effectList[kFxaaEffectIndex]) {
-			imageSpaceManager->effectList[kFxaaEffectIndex]->isActive = fxaaOriginalActive;
-			fxaaStateSaved = false;
+		if (FXAAStateSaved && imageSpaceManager && imageSpaceManager->effectList.size() > kFXAAEffectIndex && imageSpaceManager->effectList[kFXAAEffectIndex]) {
+			imageSpaceManager->effectList[kFXAAEffectIndex]->isActive = FXAAOriginalActive;
+			FXAAStateSaved = false;
 		}
 	}
 

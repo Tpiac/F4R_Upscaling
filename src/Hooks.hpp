@@ -6,9 +6,6 @@
 
 namespace
 {
-	using namespace RE;
-	using namespace RE::BSGraphics;
-	using namespace F4R_Upscaling;
 
 	inline std::uintptr_t GetAEAddr(const REL::IId& a_aeId, std::ptrdiff_t a_aeSub = 0)
 	{
@@ -23,7 +20,7 @@ namespace
 	inline std::uintptr_t ResolveAddr(const REL::IId& a_ogId, std::ptrdiff_t a_ogSub,
 		const REL::IId& a_aeId, std::ptrdiff_t a_aeSub)
 	{
-		if (IsAE() || IsNG()) {
+		if (F4R_Upscaling::IsAE() || F4R_Upscaling::IsNG()) {
 			return GetAEAddr(a_aeId, a_aeSub);
 		}
 		return GetOGAddr(a_ogId, a_ogSub);
@@ -38,7 +35,7 @@ namespace
 
 	inline std::uintptr_t InstallCallHook(std::uintptr_t a_addr, void* a_hook, const char* a_name, bool a_checkOpcode)
 	{
-		if (a_checkOpcode && *reinterpret_cast<const std::uint8_t*>(a_addr) != kCallOpcode) {
+		if (a_checkOpcode && *reinterpret_cast<const std::uint8_t*>(a_addr) != F4R_Upscaling::kCallOpcode) {
 			LogHookResult(a_name, 0);
 			return 0;
 		}
@@ -51,7 +48,7 @@ namespace
 	{
 		LONG result = DetourTransactionBegin();
 		if (result == NO_ERROR) {
-			result = DetourUpdateThread(Platform::CurrentThread());
+			result = DetourUpdateThread(F4R_Upscaling::Platform::CurrentThread());
 			if (result == NO_ERROR) {
 				result = DetourAttach(a_func, a_thunk);
 			}
