@@ -307,6 +307,93 @@ namespace F4R_Upscaling
 			a_context->CopySubresourceRegion(a_destination, 0, 0, 0, 0, a_source, 0, &box);
 		}
 
+		std::unique_ptr<Texture2D> CreateShaderReadableCopy(
+			ID3D11Device* a_device,
+			ID3D11ShaderResourceView* a_source,
+			const char* a_tag)
+		{
+			if (!a_device || !a_source) {
+				return nullptr;
+			}
+			ID3D11Resource* sourceResource = nullptr;
+			a_source->GetResource(&sourceResource);
+			if (!sourceResource) {
+				return nullptr;
+			}
+			D3D11_RESOURCE_DIMENSION dimension{};
+			sourceResource->GetType(&dimension);
+			if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+				sourceResource->Release();
+				return nullptr;
+			}
+			auto* sourceTexture = static_cast<ID3D11Texture2D*>(sourceResource);
+			D3D11_TEXTURE2D_DESC sourceDesc{};
+			sourceTexture->GetDesc(&sourceDesc);
+			D3D11_SHADER_RESOURCE_VIEW_DESC sourceView{};
+			a_source->GetDesc(&sourceView);
+			sourceResource->Release();
+
+			if (sourceDesc.SampleDesc.Count != 1 || sourceDesc.SampleDesc.Quality != 0) {
+				return nullptr;
+			}
+
+			auto copy = std::make_unique<Texture2D>();
+			D3D11_TEXTURE2D_DESC copyDesc = sourceDesc;
+			copyDesc.Usage = D3D11_USAGE_DEFAULT;
+			copyDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+			copyDesc.CPUAccessFlags = 0;
+			copyDesc.MiscFlags = 0;
+			HRESULT hr = a_device->CreateTexture2D(&copyDesc, nullptr, &copy->resource);
+			if (FAILED(hr)) {
+				F4R_Upscaling::g_logger->LogWarning("{}: CreateTexture2D({}x{}) failed hr=0x{:x}", a_tag, sourceDesc.Width, sourceDesc.Height, static_cast<std::uint32_t>(hr));
+				return nullptr;
+			}
+			D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+			srvDesc.Format = sourceView.Format;
+			srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+			srvDesc.Texture2D.MipLevels = 1;
+			hr = a_device->CreateShaderResourceView(copy->resource, &srvDesc, &copy->srv);
+			if (FAILED(hr)) {
+				F4R_Upscaling::g_logger->LogWarning("{}: CreateShaderResourceView failed hr=0x{:x}", a_tag, static_cast<std::uint32_t>(hr));
+				return nullptr;
+			}
+			return copy;
+		}
+
+		bool CopyMatchesSource(
+			const std::unique_ptr<Texture2D>& a_copy,
+			ID3D11ShaderResourceView* a_source)
+		{
+			if (!a_copy || !a_copy->resource || !a_copy->srv || !a_source) {
+				return false;
+			}
+			ID3D11Resource* sourceResource = nullptr;
+			a_source->GetResource(&sourceResource);
+			if (!sourceResource) {
+				return false;
+			}
+			D3D11_RESOURCE_DIMENSION dimension{};
+			sourceResource->GetType(&dimension);
+			if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+				sourceResource->Release();
+				return false;
+			}
+			D3D11_TEXTURE2D_DESC sourceDesc{};
+			static_cast<ID3D11Texture2D*>(sourceResource)->GetDesc(&sourceDesc);
+			D3D11_SHADER_RESOURCE_VIEW_DESC sourceView{};
+			a_source->GetDesc(&sourceView);
+			sourceResource->Release();
+
+			D3D11_TEXTURE2D_DESC copyDesc{};
+			a_copy->resource->GetDesc(&copyDesc);
+			D3D11_SHADER_RESOURCE_VIEW_DESC copyView{};
+			a_copy->srv->GetDesc(&copyView);
+			return copyDesc.Width == sourceDesc.Width &&
+				   copyDesc.Height == sourceDesc.Height &&
+				   copyDesc.Format == sourceDesc.Format &&
+				   copyView.Format == sourceView.Format;
+		}
+
 		void FillViewDepthConstants(ViewDepthConstants& a_out)
 		{
 			const auto [cameraNear, cameraFar] = GetCameraNearFar();
