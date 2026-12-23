@@ -21,10 +21,18 @@ namespace F4R_Upscaling
 
 			std::atomic<bool> g_sceneSweepPending{ false };
 			std::atomic<bool> g_frozenSceneSnap{ false };
+			std::atomic<bool> g_loadingMenuSnap{ false };
 			bool g_loadingMenuWasOpen = false;
 
 			constexpr std::uint64_t kPlayerUpdateID_OG = 1318162;
-			constexpr std::uint64_t kPlayerUpdateID_NG = 2228929;
+			constexpr std::uint64_t kPlayerUpdateID_NG_AE = 2228929;
+
+			constexpr std::uint64_t kSetSequencePositionID_OG = 854236;
+			constexpr std::uint64_t kSetSequencePositionID_NG_AE = 2200766;
+			constexpr std::uint64_t kNiAVObjectUpdateID_OG = 121052;
+			constexpr std::uint64_t kNiAVObjectUpdateID_NG_AE = 2270101;
+			constexpr std::ptrdiff_t kSequenceUpdateCallOffset = 0x1D7;
+			constexpr std::ptrdiff_t kCallInstructionSize = 5;
 
 			struct PlayerNodeTransform
 			{
@@ -34,6 +42,9 @@ namespace F4R_Upscaling
 
 			using PlayerUpdateFunc = void (*)(RE::Main*);
 			PlayerUpdateFunc g_originalPlayerUpdate = nullptr;
+
+			using SequencePositionUpdateFunc = void (*)(RE::NiAVObject*, RE::NiUpdateData*);
+			SequencePositionUpdateFunc g_originalSequencePositionUpdate = nullptr;
 
 			[[nodiscard]] std::uintptr_t NodeAddress(const RE::NiAVObject* a_object)
 			{
@@ -76,8 +87,9 @@ namespace F4R_Upscaling
 				RE::BSShaderAccumulator* a_accumulator)
 			{
 				const bool frozenScene = g_frozenSceneSnap.load(std::memory_order_relaxed);
+				const bool loading = g_loadingMenuSnap.load(std::memory_order_relaxed);
 
-				if (a_property && a_geometry && (frozenScene || a_property->flags.any(ShaderFlag::LODObjects, ShaderFlag::LODLandscape, ShaderFlag::LODLandBlend, ShaderFlag::MultiTextureLandscape))) {
+				if (!loading && a_property && a_geometry && (frozenScene || a_property->flags.any(ShaderFlag::LODObjects, ShaderFlag::LODLandscape, ShaderFlag::LODLandBlend, ShaderFlag::MultiTextureLandscape))) {
 					a_geometry->previousWorld = a_geometry->world;
 				}
 
@@ -97,6 +109,12 @@ namespace F4R_Upscaling
 				}
 
 				a_object->previousWorld = a_object->world;
+			}
+
+			void Hook_SequencePositionUpdate(RE::NiAVObject* a_object, RE::NiUpdateData* a_updateData)
+			{
+				g_originalSequencePositionUpdate(a_object, a_updateData);
+				SweepObject(a_object);
 			}
 
 			void CaptureWorldTransforms(RE::NiAVObject* a_object, std::vector<PlayerNodeTransform>& a_snapshot)
@@ -197,18 +215,42 @@ namespace F4R_Upscaling
 			}
 
 			if (!g_originalPlayerUpdate) {
-				const auto addr = IsOG() ? REL::Relocation{ REL::Id<>{ kPlayerUpdateID_OG } }.GetAddress() : REL::Relocation{ REL::Id<>{ kPlayerUpdateID_NG } }.GetAddress();
+				const auto addr = IsOG() ? REL::Relocation{ REL::Id<>{ kPlayerUpdateID_OG } }.GetAddress() : REL::Relocation{ REL::Id<>{ kPlayerUpdateID_NG_AE } }.GetAddress();
 				g_originalPlayerUpdate = reinterpret_cast<PlayerUpdateFunc>(addr);
 				InstallDetour(
 					reinterpret_cast<void**>(&g_originalPlayerUpdate),
 					reinterpret_cast<void*>(&Hook_PlayerUpdate),
 					"PlayerUpdate");
 			}
+
+			if (!g_originalSequencePositionUpdate) {
+				const auto sequenceAddress = IsOG() ? REL::Relocation{ REL::Id<>{ kSetSequencePositionID_OG } }.GetAddress() : REL::Relocation{ REL::Id<>{ kSetSequencePositionID_NG_AE } }.GetAddress();
+				const auto updateAddress = IsOG() ? REL::Relocation{ REL::Id<>{ kNiAVObjectUpdateID_OG } }.GetAddress() : REL::Relocation{ REL::Id<>{ kNiAVObjectUpdateID_NG_AE } }.GetAddress();
+				const auto callSite = sequenceAddress + kSequenceUpdateCallOffset;
+				const bool targetsNiAVObjectUpdate =
+					*reinterpret_cast<const std::uint8_t*>(callSite) == kCallOpcode &&
+					callSite + kCallInstructionSize + static_cast<std::ptrdiff_t>(*reinterpret_cast<const std::int32_t*>(callSite + 1)) == updateAddress;
+
+				if (targetsNiAVObjectUpdate) {
+					const auto original = InstallCallHook(
+						callSite,
+						reinterpret_cast<void*>(&Hook_SequencePositionUpdate),
+						"SetSequencePosition->NiAVObject::Update",
+						true);
+					g_originalSequencePositionUpdate = reinterpret_cast<SequencePositionUpdateFunc>(original);
+				}
+				else {
+					F4R_Upscaling::g_logger->LogWarning(
+						"SetSequencePosition->NiAVObject::Update: call site 0x{:X} does not target NiAVObject::Update; skipping",
+						callSite);
+				}
+			}
 		}
 
 		void Update()
 		{
 			const bool loadingMenuOpen = IsLoadingMenuOpen();
+			g_loadingMenuSnap.store(loadingMenuOpen, std::memory_order_relaxed);
 			g_frozenSceneSnap.store(!loadingMenuOpen && IsFrozenSceneMenuOpen(), std::memory_order_relaxed);
 
 			if (g_loadingMenuWasOpen && !loadingMenuOpen) {
