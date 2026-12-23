@@ -210,7 +210,6 @@ namespace F4R_Upscaling
 		cachedHeight = state.screenHeight;
 		cachedFormat = backBufferFormat;
 		cachedMethod = a_owner.settings.method;
-		F4R_Upscaling::g_logger->LogInformation("Scene Color: {}", DxgiFormatName(chainTypedFormat));
-		F4R_Upscaling::g_logger->LogInformation("Frame Buffer: {}", DxgiFormatName(backBufferFormat));
+		F4R_Upscaling::g_logger->LogInformation("Chain formats: scene={}, frameBuffer={}", DxgiFormatName(chainTypedFormat), DxgiFormatName(backBufferFormat));
 	}
 }
