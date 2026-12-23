@@ -1,6 +1,5 @@
 #include "ENB.hpp"
 #include "PCH.hpp"
-#include "Platform.hpp"
 
 bool g_enbLoaded = false;
 bool g_enbExtractionFailed = false;
@@ -20,29 +19,26 @@ void ExtractRealD3D11()
 		return;
 	}
 
-	const F4R_Upscaling::Platform::ModuleHandle d3d11Module = F4R_Upscaling::Platform::ModuleByName(L"d3d11.dll");
-	if (!d3d11Module) {
-		return;
-	}
-
-	void* vtable = *reinterpret_cast<void**>(wrappedDev);
-	if (F4R_Upscaling::Platform::ModuleFromAddress(vtable) != d3d11Module) {
-		return;
-	}
-
-	constexpr std::ptrdiff_t devOffset = F4R_Upscaling::kENBDeviceOffset;
-	constexpr std::ptrdiff_t ctxOffset = F4R_Upscaling::kENBContextOffset;
-
-	g_realDevice = *reinterpret_cast<ID3D11Device**>(reinterpret_cast<std::uint8_t*>(wrappedDev) + devOffset);
-	g_realContext = *reinterpret_cast<ID3D11DeviceContext**>(reinterpret_cast<std::uint8_t*>(wrappedCtx) + ctxOffset);
-
-	if (g_realDevice && g_realContext && g_realDevice != wrappedDev) {
-		F4R_Upscaling::g_logger->LogInformation("ENB D3D11 proxy bypassed (dev+0x{:X}, ctx+0x{:X})", devOffset, ctxOffset);
-	}
-	else {
-		F4R_Upscaling::g_logger->LogWarning("ENB bypass failed: offsets may be wrong for this ENB version");
-		g_realDevice = nullptr;
-		g_realContext = nullptr;
+	ID3D11Device* realDevice = nullptr;
+	const HRESULT hr = wrappedDev->QueryInterface(__uuidof(ID3D11Device), reinterpret_cast<void**>(&realDevice));
+	if (FAILED(hr) || !realDevice || realDevice == wrappedDev) {
+		F4R_Upscaling::g_logger->LogWarning("ENB D3D11 proxy unwrap failed");
+		if (realDevice) {
+			realDevice->Release();
+		}
 		g_enbExtractionFailed = true;
+		return;
 	}
+
+	ID3D11DeviceContext* realContext = nullptr;
+	realDevice->GetImmediateContext(&realContext);
+	if (!realContext) {
+		F4R_Upscaling::g_logger->LogWarning("ENB D3D11 immediate context unavailable");
+		realDevice->Release();
+		g_enbExtractionFailed = true;
+		return;
+	}
+
+	g_realDevice = realDevice;
+	g_realContext = realContext;
 }

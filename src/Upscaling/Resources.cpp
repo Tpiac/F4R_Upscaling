@@ -149,14 +149,10 @@ namespace F4R_Upscaling
 			}
 			if (g_enbLoaded && effectiveQuality != QualityMode::Native) {
 				effectiveQuality = QualityMode::Native;
-				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for XeSS");
 			}
 		}
 #endif
 
-#if F4R_HAS_DLSS
-		const bool madeProvider = !active;
-#endif
 		if (!active) {
 			active = CreateUpscalingProvider(method);
 		}
@@ -179,9 +175,6 @@ namespace F4R_Upscaling
 				active.reset();
 				return;
 			}
-			if (madeProvider && g_enbLoaded && a_owner.settings.qualityMode != QualityMode::Native) {
-				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for DLSS");
-			}
 		}
 #endif
 #if F4R_HAS_FSR3
@@ -189,9 +182,6 @@ namespace F4R_Upscaling
 			if (!ensured) {
 				F4R_Upscaling::g_logger->LogError("ProviderSession::Ensure: FSR3 provider unavailable");
 				active.reset();
-			}
-			else if (g_enbLoaded && a_owner.settings.qualityMode != QualityMode::Native) {
-				F4R_Upscaling::g_logger->LogInformation("ENB forces Native for FSR3");
 			}
 		}
 #endif

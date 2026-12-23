@@ -122,7 +122,7 @@ namespace F4R_Upscaling
 		device11 = a_device;
 
 		if (FAILED(a_device->QueryInterface(IID_PPV_ARGS(&device5)))) {
-			F4R_Upscaling::g_logger->LogWarning("ID3D11Device5 not available (ENB or old driver?)");
+			F4R_Upscaling::g_logger->LogWarning("ID3D11Device5 not available");
 			return false;
 		}
 

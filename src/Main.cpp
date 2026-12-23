@@ -37,6 +37,7 @@ namespace
 				if ((version / 1000) % 10 == 1) {
 					F4R_Upscaling::g_logger->LogInformation("ENB detected (SDK v{}.{})",
 						version / 1000, version % 1000);
+					F4R_Upscaling::g_logger->LogInformation("ENB forces Native mode");
 					return true;
 				}
 			}
