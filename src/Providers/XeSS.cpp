@@ -305,7 +305,7 @@ namespace F4R_Upscaling
 		desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
 
 		if (FAILED(device11->CreateTexture2D(&desc, nullptr, &a_out->resource))) {
-			F4R_Upscaling::g_logger->LogError("CreateTexture2D(shared) failed fmt={} flags=0x{:x}", static_cast<int>(a_format), a_bindFlags);
+			F4R_Upscaling::g_logger->LogError("CreateTexture2D(shared) failed fmt={}, flags=0x{:x}", static_cast<int>(a_format), a_bindFlags);
 			return false;
 		}
 

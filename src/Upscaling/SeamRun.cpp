@@ -61,7 +61,7 @@ namespace F4R_Upscaling
 			destinationDesc.Height != outputDesc.Height ||
 			destinationDesc.Format != outputDesc.Format) {
 			F4R_Upscaling::g_logger->LogWarning(
-				"Seam publication: descriptor mismatch, skipping copy - kMain {}x{} fmt={} vs provider output {}x{} fmt={}",
+				"Seam publication: descriptor mismatch, skipping copy - kMain {}x{} fmt={}, provider output {}x{} fmt={}",
 				destinationDesc.Width, destinationDesc.Height, static_cast<std::uint32_t>(destinationDesc.Format),
 				outputDesc.Width, outputDesc.Height, static_cast<std::uint32_t>(outputDesc.Format));
 			return false;

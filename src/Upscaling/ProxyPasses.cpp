@@ -429,7 +429,7 @@ namespace F4R_Upscaling
 
 		const bool slotReused = rendererData && SSLRBlurHSlot != pooledSlot;
 		if (slotReused) {
-			F4R_Upscaling::g_logger->LogWarning("SSLR pooled slot moved while it was held: slot={} now={}",
+			F4R_Upscaling::g_logger->LogWarning("SSLR pooled slot moved while it was held: slot={}, now={}",
 				pooledSlot, SSLRBlurHSlot);
 		}
 

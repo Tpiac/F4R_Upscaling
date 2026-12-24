@@ -102,20 +102,20 @@ namespace F4R_Upscaling
 		else {
 			if constexpr (kHasDLSS) {
 				if (settings.method == Method::DLSS) {
-					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} DLSSPreset={} sharpness={} reflex={} AnisoMipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={}, mode={}, DLSSPreset={}, sharpness={}, reflex={}, AnisoMipBias={}",
 						methodName, qname,
 						kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)),
 						settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
 						FormatLogBias(settings.anisotropicMipBias));
 				}
 				else {
-					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} reflex={} AnisoMipBias={}",
+					F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={}, mode={}, sharpness={}, reflex={}, AnisoMipBias={}",
 						methodName, qname, settings.sharpness, settings.enableReflex ? "enabled" : "disabled",
 						FormatLogBias(settings.anisotropicMipBias));
 				}
 			}
 			else {
-				F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={} mode={} sharpness={} AnisoMipBias={}",
+				F4R_Upscaling::g_logger->LogInformation("Settings loaded: method={}, mode={}, sharpness={}, AnisoMipBias={}",
 					methodName, qname, settings.sharpness, FormatLogBias(settings.anisotropicMipBias));
 			}
 		}
@@ -184,7 +184,7 @@ namespace F4R_Upscaling
 					}
 					else if (requested == Method::DLSS) {
 						switchedToDLSS = true;
-						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=DLSS DLSSPreset={}",
+						F4R_Upscaling::g_logger->LogInformation("Settings updated: method=DLSS, DLSSPreset={}",
 							kDLSSPresetLetters.at(static_cast<std::size_t>(settings.DLSSPreset)));
 					}
 					else {
@@ -206,7 +206,7 @@ namespace F4R_Upscaling
 		scalesChanged |= AssignIfChanged(settings.performanceScale, parsed.performanceScale);
 
 		if (scalesChanged) {
-			scalesDesc = std::format(" scales={:.7g}/{:.7g}/{:.7g}",
+			scalesDesc = std::format(", scales={:.7g}/{:.7g}/{:.7g}",
 				settings.qualityScale,
 				settings.balancedScale,
 				settings.performanceScale);
@@ -218,10 +218,10 @@ namespace F4R_Upscaling
 		reflexChanged |= AssignIfChanged(settings.reflexFPSLimit, parsed.reflexFPSLimit);
 
 		if (reflexChanged) {
-			reflexDesc = std::format(" reflex={}{}{}",
+			reflexDesc = std::format(", reflex={}{}{}",
 				settings.enableReflex ? "enabled" : "disabled",
 				settings.reflexBoost ? "+boost" : "",
-				settings.reflexUseFPSLimit ? " limit" : "");
+				settings.reflexUseFPSLimit ? "+FPSLimit" : "");
 		}
 
 		if constexpr (kHasDLSS) {
@@ -241,11 +241,11 @@ namespace F4R_Upscaling
 		if (qualityChanged || sharpnessChanged || reflexChanged || mipBiasChanged || scalesChanged) {
 			std::string line = "Settings updated:";
 			if (qualityChanged) {
-				line += " mode=";
+				line += ", mode=";
 				line += detail::QualityName(settings.qualityMode);
 			}
 			if (sharpnessChanged) {
-				line += " sharpness=";
+				line += ", sharpness=";
 				line += std::format("{:.1f}", settings.sharpness);
 			}
 			if (reflexChanged) {
@@ -255,9 +255,10 @@ namespace F4R_Upscaling
 				line += scalesDesc;
 			}
 			if (mipBiasChanged) {
-				line += " AnisoMipBias=";
+				line += ", AnisoMipBias=";
 				line += FormatLogBias(settings.anisotropicMipBias);
 			}
+			line.erase(std::string_view{ "Settings updated:" }.size(), 1);
 			F4R_Upscaling::g_logger->LogInformation("{}", line);
 			if (runOutcome.IsNativeFallbackLatched()) {
 				runOutcome.InvalidateFrameHistory();

@@ -101,7 +101,7 @@ namespace F4R_Upscaling
 		}
 		else {
 			if (ShouldLogOnce("seam-depth-pass-skipped")) {
-				F4R_Upscaling::g_logger->LogWarning("Depth resolve pass skipped: copies={} targets={}",
+				F4R_Upscaling::g_logger->LogWarning("Depth resolve pass skipped: copies={}, targets={}",
 					copiesAvailable ? "ready" : "missing", targetsAvailable ? "ready" : "missing");
 			}
 		}
@@ -172,7 +172,7 @@ namespace F4R_Upscaling
 		}
 		else {
 			if (ShouldLogOnce("seam-mask-pass-skipped")) {
-				F4R_Upscaling::g_logger->LogWarning("Chain targets pass skipped: copies={} targets={}",
+				F4R_Upscaling::g_logger->LogWarning("Chain targets pass skipped: copies={}, targets={}",
 					copiesAvailable ? "ready" : "missing", targetsAvailable ? "ready" : "missing");
 			}
 		}

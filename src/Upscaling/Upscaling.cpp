@@ -509,14 +509,14 @@ namespace F4R_Upscaling
 		if (capturedNow && resolveExpected && fullEffectsPath && !seamRangeEntered) {
 			a_owner.runOutcome.QueueNativeFallback();
 			F4R_Upscaling::g_logger->LogWarning(
-				"SeamEntryMissed frame={} scale={:.3f} ratio={:.3f}/{:.3f}: pre-UI resolve never ran",
+				"SeamEntryMissed frame={}, scale={:.3f}, ratio={:.3f}/{:.3f}: pre-UI resolve never ran",
 				state->frameCount, a_owner.currentScale,
 				rtMgr ? GetDynamicWidthRatio(*rtMgr) : 1.0f,
 				rtMgr ? GetDynamicHeightRatio(*rtMgr) : 1.0f);
 		}
 		if (capturedNow && !fullEffectsPath && seamRangeEntered) {
 			F4R_Upscaling::g_logger->LogWarning(
-				"SeamPathMismatch frame={} scale={:.3f}: resolve happened while imagespace effects are gamma-only",
+				"SeamPathMismatch frame={}, scale={:.3f}: resolve happened while imagespace effects are gamma-only",
 				state->frameCount, a_owner.currentScale);
 		}
 
