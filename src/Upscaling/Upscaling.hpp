@@ -103,6 +103,7 @@ namespace F4R_Upscaling
 			ID3D11DepthStencilView* savedDSV = nullptr;
 			bool overridden = false;
 			bool valid = false;
+			std::uint32_t swappedMask = 0;
 			float widthRatio = 0.0f;
 			float heightRatio = 0.0f;
 			std::uint32_t screenWidth = 0;

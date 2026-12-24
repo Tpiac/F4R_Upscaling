@@ -60,11 +60,9 @@ namespace F4R_Upscaling
 {
 	void InstallDeferredCompositeRenderPassHook()
 	{
-		if (IsOG()) {
-			auto addr = GetOGAddr(REL::Id<>{ 728427 }, 0x8DC);
-			auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_DeferredCompositeRenderPass), "Hook_DeferredCompositeRenderPass", false);
-			g_originalDeferredCompositeRenderPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
-		}
+		auto addr = ResolveAddr(REL::Id<>{ 728427 }, 0x8DC, REL::Id<>{ 2318313 }, 0x915);
+		auto result = InstallCallHook(addr, reinterpret_cast<void*>(&Hook_DeferredCompositeRenderPass), "Hook_DeferredCompositeRenderPass", false);
+		g_originalDeferredCompositeRenderPass = reinterpret_cast<Hook_DeferredCompositeFunc*>(result);
 	}
 
 	void InstallDeferredCompositeFogPassHook()

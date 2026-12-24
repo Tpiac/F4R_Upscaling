@@ -77,7 +77,17 @@ namespace F4R_Upscaling
 		if (extent.valid &&
 			a_widthRatio == extent.widthRatio && a_heightRatio == extent.heightRatio &&
 			state.screenWidth == extent.screenWidth && state.screenHeight == extent.screenHeight) {
-			return;
+			auto* rendererDataEarly = RE::BSGraphics::RendererData::GetSingleton();
+			bool complete = rendererDataEarly != nullptr;
+			for (std::uint32_t i = 0; complete && i < ExtentOverride::kProxyTargetCount; ++i) {
+				const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
+				if (slot < rendererDataEarly->renderTargets.size() && !extent.proxies[i].texture) {
+					complete = false;
+				}
+			}
+			if (complete) {
+				return;
+			}
 		}
 		if (extent.overridden) {
 			CancelExtentPhase();
@@ -102,13 +112,11 @@ namespace F4R_Upscaling
 		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
 			const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 			if (slot >= rendererData->renderTargets.size()) {
-				ReleaseScaledTargets();
-				return;
+				continue;
 			}
 			auto& original = rendererData->renderTargets[slot];
 			if (!original.texture) {
-				ReleaseScaledTargets();
-				return;
+				continue;
 			}
 
 			D3D11_TEXTURE2D_DESC texDesc{};
@@ -116,8 +124,7 @@ namespace F4R_Upscaling
 			texDesc.Width = ScaledExtent(texDesc.Width, a_widthRatio);
 			texDesc.Height = ScaledExtent(texDesc.Height, a_heightRatio);
 			if (texDesc.Width < 1 || texDesc.Height < 1) {
-				ReleaseScaledTargets();
-				return;
+				continue;
 			}
 
 			auto& proxy = extent.proxies[i];
@@ -137,8 +144,21 @@ namespace F4R_Upscaling
 					reinterpret_cast<ID3D11UnorderedAccessView*&>(proxy.uaView),
 					nullptr,
 					false)) {
-				ReleaseScaledTargets();
-				return;
+				if (proxy.uaView) {
+					reinterpret_cast<ID3D11UnorderedAccessView*>(proxy.uaView)->Release();
+				}
+				if (proxy.srView) {
+					reinterpret_cast<ID3D11ShaderResourceView*>(proxy.srView)->Release();
+				}
+				if (proxy.rtView) {
+					reinterpret_cast<ID3D11RenderTargetView*>(proxy.rtView)->Release();
+				}
+				if (proxy.texture) {
+					reinterpret_cast<ID3D11Texture2D*>(proxy.texture)->Release();
+				}
+				proxy = {};
+				saved = {};
+				continue;
 			}
 		}
 

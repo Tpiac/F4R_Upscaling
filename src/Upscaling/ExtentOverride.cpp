@@ -208,19 +208,20 @@ namespace F4R_Upscaling
 			return false;
 		}
 
+		swappedMask = 0;
 		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
 			const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 			if (slot >= rendererData->renderTargets.size()) {
-				return false;
+				fullTargets[i] = {};
+				continue;
 			}
-			if (!fullTargets[i].texture || !proxies[i].texture) {
-				return false;
+			auto& liveTarget = rendererData->renderTargets[slot];
+			if (!liveTarget.texture || !proxies[i].texture) {
+				fullTargets[i] = {};
+				continue;
 			}
-			if (rendererData->renderTargets[slot].texture !=
-				reinterpret_cast<REX::W32::ID3D11Texture2D*>(fullTargets[i].texture)) {
-				a_owner.ReleaseScaledTargets();
-				return false;
-			}
+			fullTargets[i] = liveTarget;
+			swappedMask |= (1u << i);
 		}
 
 		std::uint32_t copyMask = 0;
@@ -243,7 +244,7 @@ namespace F4R_Upscaling
 		}
 
 		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
-			if ((copyMask & (1u << i)) == 0) {
+			if ((copyMask & (1u << i)) == 0 || (swappedMask & (1u << i)) == 0) {
 				continue;
 			}
 			auto* proxyTexture = reinterpret_cast<ID3D11Texture2D*>(proxies[i].texture);
@@ -313,6 +314,9 @@ namespace F4R_Upscaling
 		}
 
 		for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+			if ((swappedMask & (1u << i)) == 0) {
+				continue;
+			}
 			const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 			if (slot >= rendererData->renderTargets.size()) {
 				continue;
@@ -388,6 +392,9 @@ namespace F4R_Upscaling
 		auto* rendererData = RE::BSGraphics::RendererData::GetSingleton();
 		if (rendererData) {
 			for (std::uint32_t i = 0; i < ExtentOverride::kProxyTargetCount; ++i) {
+				if ((swappedMask & (1u << i)) == 0) {
+					continue;
+				}
 				const std::uint32_t slot = ResolveRenderTargetID(ExtentOverride::kProxyTargets[i]);
 				if (slot >= rendererData->renderTargets.size()) {
 					continue;
@@ -425,6 +432,7 @@ namespace F4R_Upscaling
 		savedDSV = nullptr;
 
 		overridden = false;
+		swappedMask = 0;
 	}
 
 	void Upscaling::CancelExtentPhase()
