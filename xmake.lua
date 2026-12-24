@@ -1,7 +1,7 @@
 set_xmakever("3.0.0")
 
 local plugin_author  = "Tpiac"
-local plugin_version = "1.5.2.0"
+local plugin_version = "1.5.3.0"
 local plugin_license = "GPL-3.0-or-later"
 
 local version_major, version_minor, version_patch, version_tweak =
