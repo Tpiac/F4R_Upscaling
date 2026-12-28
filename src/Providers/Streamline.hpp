@@ -7,8 +7,6 @@
 
 namespace F4R_Upscaling
 {
-	using PFun_slSetTagForFrame = sl::Result(const sl::FrameToken&, const sl::ViewportHandle&, const sl::ResourceTag*, std::uint32_t, sl::CommandBuffer*);
-
 	struct Streamline
 	{
 		bool initialized = false;
@@ -27,24 +25,6 @@ namespace F4R_Upscaling
 		std::uint32_t reflexFrameLimitUs = 0;
 		std::uint32_t lastReflexFrame = UINT32_MAX;
 
-		PFun_slInit* slInit = nullptr;
-		PFun_slIsFeatureSupported* slIsFeatureSupported = nullptr;
-		PFun_slIsFeatureLoaded* slIsFeatureLoaded = nullptr;
-		PFun_slSetFeatureLoaded* slSetFeatureLoaded = nullptr;
-		PFun_slEvaluateFeature* slEvaluateFeature = nullptr;
-		PFun_slSetTagForFrame* slSetTagForFrame = nullptr;
-		PFun_slGetFeatureRequirements* slGetFeatureRequirements = nullptr;
-		PFun_slUpgradeInterface* slUpgradeInterface = nullptr;
-		PFun_slSetConstants* slSetConstants = nullptr;
-		PFun_slGetFeatureFunction* slGetFeatureFunction = nullptr;
-		PFun_slGetNewFrameToken* slGetNewFrameToken = nullptr;
-		PFun_slSetD3DDevice* slSetD3DDevice = nullptr;
-
-		PFun_slDLSSSetOptions* slDLSSSetOptions = nullptr;
-
-		PFun_slReflexSetOptions* slReflexSetOptions = nullptr;
-		PFun_slReflexSleep* slReflexSleep = nullptr;
-
 		[[nodiscard]] static Streamline& GetSingleton();
 
 		Streamline(const Streamline&) = delete;
@@ -54,6 +34,7 @@ namespace F4R_Upscaling
 		void Initialize();
 		void ProbeDLSSSupport(IDXGIAdapter* a_adapter);
 		void BindStreamlineFunctions();
+		void InstallDeviceHook();
 
 		bool AcquireFrameToken();
 		void UpdateLatency();

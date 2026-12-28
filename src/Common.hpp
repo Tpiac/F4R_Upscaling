@@ -21,7 +21,6 @@
 #define NOMINMAX
 #endif
 #include <d3d11.h>
-#include <d3d12.h>
 
 #if !defined(F4R_HAS_DLSS) || !defined(F4R_HAS_FSR3) || !defined(F4R_HAS_XESS) || !defined(F4R_HAS_STREAMLINE) || !defined(F4R_DEFAULT_METHOD)
 #error "Build configuration is missing: F4R_HAS_DLSS/F4R_HAS_FSR3/F4R_HAS_XESS/F4R_HAS_STREAMLINE/F4R_DEFAULT_METHOD (see xmake.lua)"
@@ -317,22 +316,6 @@ namespace F4R_Upscaling
 	struct SamplerStates
 	{
 		std::array<ID3D11SamplerState*, kSamplerCount> a{};
-	};
-
-	struct SharedTexture2D
-	{
-		ID3D11Texture2D* resource = nullptr;
-		ID3D11ShaderResourceView* srv = nullptr;
-		ID3D11UnorderedAccessView* uav = nullptr;
-		ID3D12Resource* resource12 = nullptr;
-
-		~SharedTexture2D()
-		{
-			SafeRelease(uav);
-			SafeRelease(srv);
-			SafeRelease(resource);
-			SafeRelease(resource12);
-		}
 	};
 }
 

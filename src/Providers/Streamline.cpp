@@ -1,6 +1,8 @@
 #include "Providers/Streamline.hpp"
 #include "PCH.hpp"
+#include "Platform.hpp"
 #include "Upscaling/Upscaling.hpp"
+#include "Hooks.hpp"
 
 #if F4R_HAS_STREAMLINE
 #include <sl_matrix_helpers.h>
@@ -60,12 +62,78 @@ namespace F4R_Upscaling
 			}
 			return std::nullopt;
 		}
+
+		using CreateDeviceAndSwapChainFunc = HRESULT(WINAPI*)(
+			IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+			const D3D_FEATURE_LEVEL*, UINT, UINT,
+			const DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**, ID3D11Device**,
+			D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+
+		CreateDeviceAndSwapChainFunc g_originalCreateDeviceAndSwapChain = nullptr;
+
+		bool CallsImportStub(std::uintptr_t a_site, std::uintptr_t a_target)
+		{
+			if (*reinterpret_cast<const std::uint8_t*>(a_site) != kCallOpcode) {
+				return false;
+			}
+			const auto displacement = *reinterpret_cast<const std::int32_t*>(a_site + 1);
+			return a_site + 5 + static_cast<std::ptrdiff_t>(displacement) == a_target;
+		}
+
+		HRESULT WINAPI Hook_CreateDeviceAndSwapChain(
+			IDXGIAdapter* a_adapter, D3D_DRIVER_TYPE a_driverType, HMODULE a_software, UINT a_flags,
+			const D3D_FEATURE_LEVEL* a_featureLevels, UINT a_featureLevelsCount, UINT a_sdkVersion,
+			const DXGI_SWAP_CHAIN_DESC* a_swapChainDesc, IDXGISwapChain** a_swapChain, ID3D11Device** a_device,
+			D3D_FEATURE_LEVEL* a_featureLevel, ID3D11DeviceContext** a_immediateContext)
+		{
+			HRESULT hr = g_originalCreateDeviceAndSwapChain(
+				a_adapter, a_driverType, a_software, a_flags,
+				a_featureLevels, a_featureLevelsCount, a_sdkVersion,
+				a_swapChainDesc, a_swapChain, a_device,
+				a_featureLevel, a_immediateContext);
+
+			if (SUCCEEDED(hr)) {
+				auto& streamline = Streamline::GetSingleton();
+				if (streamline.interposer.IsValid()) {
+					streamline.Initialize();
+
+					if (!g_enbLoaded && a_swapChain) {
+						slUpgradeInterface(reinterpret_cast<void**>(a_swapChain));
+					}
+
+					if (a_device && *a_device) {
+						slSetD3DDevice(*a_device);
+					}
+
+					streamline.ProbeDLSSSupport(a_adapter);
+
+					streamline.BindStreamlineFunctions();
+				}
+			}
+
+			return hr;
+		}
 	}
 
 	void Streamline::LoadStreamlineInterposer()
 	{
-		if (!interposer.Load(L"Data/F4SE/Plugins/Streamline/sl.interposer.dll")) {
-			F4R_Upscaling::g_logger->LogCritical("Interposer load failed: error code {0:x}", Platform::LastErrorCode());
+		const auto interposerPath = Platform::ModuleDirectory() / L"Streamline" / L"sl.interposer.dll";
+		if (!interposer.Load(interposerPath)) {
+			F4R_Upscaling::g_logger->LogCritical("Interposer load failed ({}): error code {:#x}", interposerPath.generic_string(), Platform::LastErrorCode());
+			return;
+		}
+
+		static constexpr std::array<const char*, 12> kRequiredExports = {
+			"slInit", "slIsFeatureSupported", "slIsFeatureLoaded", "slSetFeatureLoaded",
+			"slEvaluateFeature", "slSetTagForFrame", "slGetFeatureRequirements", "slUpgradeInterface",
+			"slSetConstants", "slGetFeatureFunction", "slGetNewFrameToken", "slSetD3DDevice"
+		};
+		for (const char* name : kRequiredExports) {
+			if (!interposer.Resolve<void*>(name)) {
+				F4R_Upscaling::g_logger->LogCritical("Interposer load failed: required export {} missing", name);
+				interposer.Unload();
+				return;
+			}
 		}
 	}
 
@@ -75,24 +143,6 @@ namespace F4R_Upscaling
 
 		if (!interposer.IsValid()) {
 			F4R_Upscaling::g_logger->LogCritical("Streamline: initialize failed interposer not loaded");
-			return;
-		}
-
-		slInit = interposer.Resolve<PFun_slInit*>("slInit");
-		slIsFeatureSupported = interposer.Resolve<PFun_slIsFeatureSupported*>("slIsFeatureSupported");
-		slIsFeatureLoaded = interposer.Resolve<PFun_slIsFeatureLoaded*>("slIsFeatureLoaded");
-		slSetFeatureLoaded = interposer.Resolve<PFun_slSetFeatureLoaded*>("slSetFeatureLoaded");
-		slEvaluateFeature = interposer.Resolve<PFun_slEvaluateFeature*>("slEvaluateFeature");
-		slSetTagForFrame = interposer.Resolve<PFun_slSetTagForFrame*>("slSetTagForFrame");
-		slGetFeatureRequirements = interposer.Resolve<PFun_slGetFeatureRequirements*>("slGetFeatureRequirements");
-		slUpgradeInterface = interposer.Resolve<PFun_slUpgradeInterface*>("slUpgradeInterface");
-		slSetConstants = interposer.Resolve<PFun_slSetConstants*>("slSetConstants");
-		slGetFeatureFunction = interposer.Resolve<PFun_slGetFeatureFunction*>("slGetFeatureFunction");
-		slGetNewFrameToken = interposer.Resolve<PFun_slGetNewFrameToken*>("slGetNewFrameToken");
-		slSetD3DDevice = interposer.Resolve<PFun_slSetD3DDevice*>("slSetD3DDevice");
-
-		if (!slInit) {
-			F4R_Upscaling::g_logger->LogCritical("interposer does not export slInit");
 			return;
 		}
 
@@ -147,7 +197,7 @@ namespace F4R_Upscaling
 
 		featureReflex = false;
 		nvidiaAdapter = desc.VendorId == kNvidiaVendorId;
-		if (nvidiaAdapter && slSetFeatureLoaded) {
+		if (nvidiaAdapter) {
 			sl::Result res = slSetFeatureLoaded(sl::kFeatureReflex, true);
 			if (res != sl::Result::eOk) {
 				F4R_Upscaling::g_logger->LogWarning("Could not request NVIDIA Reflex (result={})", static_cast<int>(res));
@@ -182,23 +232,32 @@ namespace F4R_Upscaling
 
 	void Streamline::BindStreamlineFunctions()
 	{
-		if (featureDLSS) {
-			const bool DLSSBound =
-				slGetFeatureFunction(sl::kFeatureDLSS, "slDLSSSetOptions", reinterpret_cast<void*&>(slDLSSSetOptions)) == sl::Result::eOk;
-			if (!DLSSBound) {
-				F4R_Upscaling::g_logger->LogWarning("Streamline: slDLSSSetOptions not resolved, DLSS dispatch unavailable");
-			}
-		}
-
 		if (nvidiaAdapter) {
-			bool bound = slGetFeatureFunction(sl::kFeatureReflex, "slReflexSetOptions", reinterpret_cast<void*&>(slReflexSetOptions)) == sl::Result::eOk;
-			bound &= slGetFeatureFunction(sl::kFeatureReflex, "slReflexSleep", reinterpret_cast<void*&>(slReflexSleep)) == sl::Result::eOk;
-			featureReflex = bound && slReflexSetOptions && slReflexSleep;
+			void* function = nullptr;
+			bool bound = slGetFeatureFunction(sl::kFeatureReflex, "slReflexSetOptions", function) == sl::Result::eOk;
+			bound &= slGetFeatureFunction(sl::kFeatureReflex, "slReflexSleep", function) == sl::Result::eOk;
+			featureReflex = bound;
 			F4R_Upscaling::g_logger->LogInformation("Streamline: Reflex {}", featureReflex ? "initialized" : "not initialized");
 		}
 		else {
 			F4R_Upscaling::g_logger->LogInformation("Streamline: Reflex is not available");
 		}
+	}
+
+	void Streamline::InstallDeviceHook()
+	{
+		const std::uintptr_t siteOffset = IsOG() ? 0x419 : (IsNG() ? 0x411 : 0x410);
+		const std::uintptr_t function = REL::Relocation{ RE::ID::BSGraphics::CreateD3DAndSwapChain }.GetAddress();
+		const std::uintptr_t site = function + siteOffset;
+		const std::uintptr_t target = REL::Relocation{ RE::ID::BSGraphics::D3D11CreateDeviceAndSwapChainImportStub }.GetAddress();
+
+		if (!function || !target || !CallsImportStub(site, target)) {
+			LogHookResult("CreateD3DAndSwapChain", 0);
+			return;
+		}
+
+		const auto result = InstallCallHook(site, reinterpret_cast<void*>(&Hook_CreateDeviceAndSwapChain), "CreateD3DAndSwapChain", true);
+		g_originalCreateDeviceAndSwapChain = reinterpret_cast<CreateDeviceAndSwapChainFunc>(result);
 	}
 
 	void Streamline::UpdateConstants(float a_jitterX, float a_jitterY)
@@ -241,6 +300,7 @@ namespace F4R_Upscaling
 		constants.reset = Upscaling::GetSingleton().runOutcome.IsResetHistoryRequested() ? sl::Boolean::eTrue : sl::Boolean::eFalse;
 		constants.jitterOffset = { -a_jitterX, -a_jitterY };
 		constants.mvecScale = { 1.0f, 1.0f };
+		constants.motionVectorsDilated = sl::Boolean::eTrue;
 		constants.motionVectorsJittered = sl::Boolean::eFalse;
 
 		if (!AcquireFrameToken()) {
@@ -260,10 +320,6 @@ namespace F4R_Upscaling
 
 	bool Streamline::AcquireFrameToken()
 	{
-		if (!slGetNewFrameToken) {
-			return false;
-		}
-
 		auto& state = *RE::BSGraphics::State::GetSingleton();
 		if (frameToken && frameTokenFrame == state.frameCount) {
 			return true;
@@ -282,7 +338,7 @@ namespace F4R_Upscaling
 
 	void Streamline::UpdateLatency()
 	{
-		if (!initialized || !featureReflex || !slReflexSetOptions || !slReflexSleep) {
+		if (!initialized || !featureReflex) {
 			return;
 		}
 
@@ -386,10 +442,6 @@ namespace F4R_Upscaling
 			options.performancePreset = options.ultraPerformancePreset =
 				options.ultraQualityPreset = preset;
 
-		if (!slDLSSSetOptions) {
-			F4R_Upscaling::g_logger->LogError("DLSS: slDLSSSetOptions is unavailable");
-			return false;
-		}
 		sl::Result res = slDLSSSetOptions(viewport, options);
 		if (res != sl::Result::eOk) {
 			if (ShouldLogOnce("streamline-DLSS-options-rejected")) {
@@ -423,11 +475,6 @@ namespace F4R_Upscaling
 		}
 		if (a_reactiveResource) {
 			tags[tagCount++] = sl::ResourceTag(&reactive, sl::kBufferTypeBiasCurrentColorHint, sl::ResourceLifecycle::eValidUntilEvaluate, &inputExtent);
-		}
-
-		if (!slSetTagForFrame) {
-			F4R_Upscaling::g_logger->LogError("slSetTagForFrame not found in interposer");
-			return false;
 		}
 
 		res = slSetTagForFrame(*frameToken, viewport, tags.data(), tagCount, ctx);

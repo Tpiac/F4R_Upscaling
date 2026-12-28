@@ -93,68 +93,6 @@ namespace
 	}
 }
 
-#if F4R_HAS_STREAMLINE
-namespace F4R_Upscaling
-{
-	using D3D11CreateDeviceAndSwapChainFunc = HRESULT(WINAPI*)(
-		IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
-		const D3D_FEATURE_LEVEL*, UINT, UINT,
-		const DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**, ID3D11Device**,
-		D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
-
-	static D3D11CreateDeviceAndSwapChainFunc g_originalD3D11CreateDeviceAndSwapChain = nullptr;
-
-	HRESULT WINAPI Hook_D3D11CreateDeviceAndSwapChain(
-		IDXGIAdapter* a_adapter, D3D_DRIVER_TYPE a_driverType, HMODULE a_software, UINT a_flags,
-		const D3D_FEATURE_LEVEL* a_featureLevels, UINT a_featureLevelsCount, UINT a_sdkVersion,
-		const DXGI_SWAP_CHAIN_DESC* a_swapChainDesc, IDXGISwapChain** a_swapChain, ID3D11Device** a_device,
-		D3D_FEATURE_LEVEL* a_featureLevel, ID3D11DeviceContext** a_immediateContext)
-	{
-		HRESULT hr = g_originalD3D11CreateDeviceAndSwapChain(
-			a_adapter, a_driverType, a_software, a_flags,
-			a_featureLevels, a_featureLevelsCount, a_sdkVersion,
-			a_swapChainDesc, a_swapChain, a_device,
-			a_featureLevel, a_immediateContext);
-
-		if (SUCCEEDED(hr)) {
-			auto& streamline = Streamline::GetSingleton();
-			if (streamline.interposer.IsValid()) {
-				streamline.Initialize();
-
-				if (!g_enbLoaded && streamline.slUpgradeInterface && a_swapChain) {
-					streamline.slUpgradeInterface(reinterpret_cast<void**>(a_swapChain));
-				}
-
-				if (streamline.slSetD3DDevice && a_device && *a_device) {
-					streamline.slSetD3DDevice(*a_device);
-				}
-
-				streamline.ProbeDLSSSupport(a_adapter);
-
-				streamline.BindStreamlineFunctions();
-			}
-		}
-
-		return hr;
-	}
-
-	void InstallD3D11Hook()
-	{
-		const auto module = reinterpret_cast<REX::W32::HMODULE>(F4R_Upscaling::Platform::ExecutableModule());
-		auto result = REL::SetImportFunctionPointer(
-			module,
-			"d3d11.dll",
-			"D3D11CreateDeviceAndSwapChain",
-			reinterpret_cast<std::uintptr_t>(&Hook_D3D11CreateDeviceAndSwapChain));
-		g_originalD3D11CreateDeviceAndSwapChain = reinterpret_cast<D3D11CreateDeviceAndSwapChainFunc>(result);
-
-		if (!result) {
-			F4R_Upscaling::g_logger->LogWarning("D3D11CreateDeviceAndSwapChain IAT hook FAILED");
-		}
-	}
-}
-#endif
-
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
 	std::unique_ptr<const REX::Logging::IFormatter> formatter = std::make_unique<F4RFormatter>();
@@ -180,7 +118,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 
 #if F4R_HAS_STREAMLINE
 	F4R_Upscaling::Streamline::GetSingleton().LoadStreamlineInterposer();
-	F4R_Upscaling::InstallD3D11Hook();
+	F4R_Upscaling::Streamline::GetSingleton().InstallDeviceHook();
 #endif
 
 #if F4R_HAS_XESS

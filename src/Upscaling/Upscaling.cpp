@@ -21,7 +21,6 @@ namespace F4R_Upscaling
 	{
 		constexpr float kCameraJumpDistance = 2000.0f;
 		constexpr float kHaltonPhaseCountBase = 8.0f;
-		constexpr float kXeSSHaltonPhaseCountBase = 16.0f;
 
 		[[nodiscard]] float RatioRoundTripExact(std::uint32_t a_snapExtent, std::uint32_t a_screenExtent, float a_ratio) noexcept
 		{
@@ -258,13 +257,7 @@ namespace F4R_Upscaling
 				else
 #endif
 				{
-					float basePhaseCount = kHaltonPhaseCountBase;
-					if constexpr (kHasXeSS) {
-						if (settings.method == Method::XeSS) {
-							basePhaseCount = kXeSSHaltonPhaseCountBase;
-						}
-					}
-					std::int32_t phaseCount = GetJitterPhaseCount(renderWidth, displayWidth, basePhaseCount);
+					std::int32_t phaseCount = GetJitterPhaseCount(renderWidth, displayWidth, kHaltonPhaseCountBase);
 					GetJitterOffset(&world.jitterX, &world.jitterY, state.frameCount, phaseCount);
 				}
 

@@ -13,6 +13,22 @@
 
 namespace F4R_Upscaling
 {
+	struct SharedTexture2D
+	{
+		ID3D11Texture2D* resource = nullptr;
+		ID3D11ShaderResourceView* srv = nullptr;
+		ID3D11UnorderedAccessView* uav = nullptr;
+		ID3D12Resource* resource12 = nullptr;
+
+		~SharedTexture2D()
+		{
+			SafeRelease(uav);
+			SafeRelease(srv);
+			SafeRelease(resource);
+			SafeRelease(resource12);
+		}
+	};
+
 	struct XeSS
 	{
 		using PFun_XeSSD3D12CreateContext = xess_result_t (*)(ID3D12Device*, xess_context_handle_t*);

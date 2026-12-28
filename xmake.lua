@@ -108,7 +108,7 @@ target(variant, function()
         "F4R_DEFAULT_METHOD=" .. feature.default_method
     )
 
-    add_syslinks("d3d11", "d3d12", "dxgi")
+    add_syslinks("d3d11", "dxgi")
 
     if feature.has_fsr3 == 1 then
         add_linkdirs("extern/FFX-SDK-DX11/lib")
@@ -117,6 +117,15 @@ target(variant, function()
             "ffx_fsr3upscaler_x64",
             "ffx_fsr3_x64"
         )
+    end
+
+    if feature.has_streamline == 1 then
+        add_linkdirs("extern/Streamline/lib")
+        add_links("d3d12", "sl.interposer")
+        add_syslinks("delayimp")
+        add_shflags("/DELAYLOAD:sl.interposer.dll", { force = true })
+    elseif feature.has_xess == 1 then
+        add_links("d3d12")
     end
 
     -- Generate XsePluginInfo.cpp and Win32Version.rc from the .in templates
